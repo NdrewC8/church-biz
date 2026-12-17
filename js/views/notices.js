@@ -58,6 +58,8 @@ export const NoticeView = {
 };
 
 const okColor = (c) => (/^#[0-9a-f]{3,8}$/i.test(c || "") ? c : "var(--card2)");
+// 로고: 서버가 매일 쇼핑몰 아이콘을 받아 넣거나 관리자가 올린 data URL. 없으면 이모지
+export const okLogo = (s) => (/^data:image\/(png|jpeg|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=]+$/i.test(s || "") ? s : "");
 function shopHtml() {
   const list = shopLinks().filter((s) => safeUrl(s.url));
   if (!list.length) return "";
@@ -67,7 +69,8 @@ function shopHtml() {
     <p class="hint" style="margin-top:-4px">Biz-net 운영에 보탬이 됩니다.</p>
     <div class="shop-grid">${list.map((s) => `
       <a class="shop" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer sponsored">
-        <span class="ic" style="background:${okColor(s.color)}" aria-hidden="true">${esc(s.icon || "🛍️")}</span>
+        ${okLogo(s.logo) ? `<span class="ic logo" aria-hidden="true"><img src="${okLogo(s.logo)}" alt=""></span>`
+          : `<span class="ic" style="background:${okColor(s.color)}" aria-hidden="true">${esc(s.icon || "🛍️")}</span>`}
         <b class="nm">${esc(s.name)}</b>
       </a>`).join("")}</div>
     <p class="shop-note">${esc(SHOP_NOTICE)}</p>

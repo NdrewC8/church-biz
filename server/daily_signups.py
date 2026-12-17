@@ -121,11 +121,18 @@ def shop_report(db):
     try:
         snap = db.collection("biz_config").document("shop").get()
         links = (snap.to_dict() or {}).get("links", []) if snap.exists else []
+        logo_note = ""
+        if links:
+            # 로고 없는 칸은 쇼핑몰 홈 아이콘을 받아 채운다(관리자가 올린 로고는 그대로)
+            new_links, filled = shop_check.fill_logos(links)
+            if filled:
+                db.collection("biz_config").document("shop").update({"links": new_links})
+                logo_note = "\n   🖼️ 로고 채움: " + ", ".join(filled)
         results = shop_check.check_links(links)
         if links:
             db.collection("biz_config").document("shop_status").set(
                 {"at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"), "results": results})
-        return shop_check.summary(results)
+        return shop_check.summary(results) + logo_note
     except Exception as e:  # noqa: BLE001 - 점검이 실패해도 가입자 보고서는 보낸다
         return f"🛍️ 쇼핑 링크 점검 실패({type(e).__name__})"
 

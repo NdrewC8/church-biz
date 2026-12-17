@@ -54,14 +54,14 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 | biz_notices/{id} | title, content, pinned, images[], files[{id,name,size,type}], link{label,url} | 회원 | 관리자 |
 | biz_media/{id} | data(data URL, <1MB), ownerUid, kind | 회원(ID로 단건만, 목록은 관리자) | 활성 회원 생성, 본인·관리자 삭제 |
 | biz_contact_requests/{jobId}_{fromUid} | jobId, jobTitle, seekerUid, bizId, bizName, fromUid, fromName, fromRole, fromChurch, fromPhone, message, read, createdAt | 받은 구직자·보낸 사람·관리자 | 사업체(추천 업소 제외)를 가진 활성 회원이 seek 글에 생성(이름·번호는 본인 값), 구직자는 read 만 수정, 양쪽 삭제 |
-| biz_config/shop · shop_status | shop: links[{name, icon, url, color?}] ≤12, updatedAt, updatedBy / shop_status: at, results[{name,url,state,reason}] | 회원·관리자 | shop 은 관리자만 저장, shop_status 는 서버(관리자 SDK)만 |
+| biz_config/shop · shop_status | shop: links[{name, icon, url, color?, logo?(data URL)}] ≤12, updatedAt, updatedBy / shop_status: at, results[{name,url,state,reason}] | 회원·관리자 | shop 은 관리자만 저장, shop_status 는 서버(관리자 SDK)만 |
 | biz_notifications | 신규 가입 알림 (전화번호 없음) | 관리자 | 가입자 본인 생성 |
 | biz_chat_questions / biz_chat_qa | 챗봇 확인요청 질문 / 운영자 답변(FAQ) | 관리자 | 서버 / 관리자 |
 | data/*, notifications | **v1 데이터 (전환 기간만 열려 있음)** | | |
 
 - **가입 승인 없음**: 가입하면 바로 이용(`approved:true`). 가짜 회원은 관리자 > 회원 > '이용 정지'
   → `approved:false` + `biz_blocked/{번호}` 생성(`store.setBlocked`). 규칙의 `isActive()` 가 글쓰기를 막고, 같은 번호 재가입도 막힘.
-- 제휴 쇼핑: 공지 탭 아래 2열 쇼핑 칸. 링크는 관리 > 🛍️ 쇼핑에서 바꾸고(biz_config/shop, 없으면 config.js `SHOP_LINKS`), 매일 09시 보고서에 점검 결과(❌ 교체 필요 / ❔ 자동 확인 불가)가 붙는다. 제휴 표기 문구 `SHOP_NOTICE` 는 빼지 말 것(쿠팡·네이버 등 필수).
+- 제휴 쇼핑: 공지 탭 아래 2열 쇼핑 칸. 링크는 관리 > 🛍️ 쇼핑에서 바꾸고(biz_config/shop, 없으면 config.js `SHOP_LINKS`), 매일 09시 보고서에 점검 결과(❌ 교체 필요 / ❔ 자동 확인 불가)가 붙는다. 제휴 표기 문구 `SHOP_NOTICE` 는 빼지 말 것(쿠팡·네이버 등 필수). 로고: CSP 상 외부 이미지 불가 → 서버(shop_check.fill_logos)가 매일 로고 없는 칸에 쇼핑몰 홈 아이콘을 data URL 로 채우고, 관리자는 직접 올리거나 지울 수 있다.
 - 가입자 검수: `server/daily_signups.py` 가 매일 09:00(KST) 최근 24시간 가입자 명단(번호 포함 CSV)을 운영자 텔레그램으로 보냄.
   이상한 이름·번호 패턴·동명이인·사업체 과다 등록은 ⚠️ 표시. systemd 타이머 `biznet-daily.timer`.
 - 미연결 업체에는 v1 명단·CSV의 사장님 이름·번호가 들어 있다. 회원 앱은 `where("ownerUid","!=",null)` 로만 구독하고,

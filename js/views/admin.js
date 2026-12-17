@@ -5,8 +5,9 @@ import {
 } from "../store.js";
 import { api } from "../auth.js";
 import { CATS, CAT_MAP } from "../config.js";
-import { $, $$, esc, safeUrl, ago, formatPhone, digits, isMobile, fmtDate, koSort, toast, openSheet, closeSheet, confirmBox, downloadText, promptBox } from "../util.js";
+import { $, $$, esc, safeUrl, ago, resizeImage, formatPhone, digits, isMobile, fmtDate, koSort, toast, openSheet, closeSheet, confirmBox, downloadText, promptBox } from "../util.js";
 import { openBizForm } from "./biz.js";
+import { okLogo } from "./notices.js";
 import { go } from "../router.js";
 
 let tab = "members";
@@ -307,6 +308,7 @@ function shop(body, force) {
     <div class="card pad">
       <p style="margin-top:0"><b>공지 탭 아래 쇼핑 칸</b> <span class="muted small">${shopDraft.length}칸 · 2열</span></p>
       <p class="small muted">새 링크를 받으면 주소 칸에 붙여넣고 <b>저장</b>을 누르세요. 바로 모든 회원 화면에 반영돼요.<br>
+      로고는 서버가 매일 9시에 쇼핑몰 아이콘을 받아 비어 있는 칸에 채워요. 직접 올린 로고는 그대로 두고, 다른 쇼핑몰로 바꿀 땐 <b>로고 지우기</b>.<br>
       매일 오전 9시에 서버가 링크를 열어 보고, 끊긴 링크는 텔레그램으로 알려 드려요.
       ${st?.at ? `<br>마지막 확인: ${esc(ago(st.at))}` : "<br>아직 서버 확인 기록이 없어요(저장 후 다음 날 9시부터)."}</p>
     </div>
@@ -315,7 +317,8 @@ function shop(body, force) {
       return `
       <div class="card pad" data-i="${i}">
         <div class="shop-row">
-          <input class="input" aria-label="${i + 1}번 아이콘" data-f="icon" value="${esc(l.icon || "")}" maxlength="4" style="text-align:center">
+          ${okLogo(l.logo) ? `<span class="lg"><img src="${okLogo(l.logo)}" alt="${i + 1}번 로고"></span>`
+            : `<input class="input" aria-label="${i + 1}번 아이콘(로고가 없을 때)" data-f="icon" value="${esc(l.icon || "")}" maxlength="4" style="text-align:center">`}
           <input class="input" aria-label="${i + 1}번 이름" data-f="name" value="${esc(l.name || "")}" maxlength="20" placeholder="쇼핑몰 이름">
         </div>
         <input class="input" style="margin-top:8px" aria-label="${i + 1}번 링크" data-f="url" value="${esc(l.url || "")}" inputmode="url" placeholder="https://… 수익(트래킹) 링크">
@@ -324,6 +327,8 @@ function shop(body, force) {
           <button class="btn sm ghost" data-mv="-1" ${i ? "" : "disabled"} aria-label="위로">▲</button>
           <button class="btn sm ghost" data-mv="1" ${i < shopDraft.length - 1 ? "" : "disabled"} aria-label="아래로">▼</button>
           ${safeUrl(l.url) ? `<a class="btn sm soft" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">열기</a>` : ""}
+          <label class="btn sm ghost">로고<input type="file" accept="image/*" data-logo hidden></label>
+          ${okLogo(l.logo) ? `<button class="btn sm ghost" data-unlogo>로고 지우기</button>` : ""}
           <button class="btn sm ghost" data-rm style="color:var(--danger)">빼기</button>
         </div>
       </div>`; }).join("")}</div>
@@ -333,6 +338,12 @@ function shop(body, force) {
     </div>
     <p class="hint" id="shopErr" role="alert"></p>`;
   const rows = $("#shopRows", body);
+  rows.onchange = async (e) => {
+    if (!e.target.matches("[data-logo]")) return;
+    const c = e.target.closest("[data-i]"); const f = e.target.files[0]; if (!c || !f) return;
+    try { shopDraft[+c.dataset.i].logo = await resizeImage(f, 128, 0.9); shop(body); toast("로고를 넣었어요. 저장을 눌러 주세요"); }
+    catch (er) { toast(er.message || "이미지를 읽지 못했어요"); }
+  };
   rows.oninput = (e) => {
     const f = e.target.dataset.f; const c = e.target.closest("[data-i]"); if (!f || !c) return;
     shopDraft[+c.dataset.i][f] = e.target.value;
@@ -342,6 +353,7 @@ function shop(body, force) {
     const mv = e.target.closest("[data-mv]");
     if (mv) { const j = i + +mv.dataset.mv; [shopDraft[i], shopDraft[j]] = [shopDraft[j], shopDraft[i]]; return shop(body); }
     if (e.target.closest("[data-rm]")) { shopDraft.splice(i, 1); return shop(body); }
+    if (e.target.closest("[data-unlogo]")) { delete shopDraft[i].logo; return shop(body); }
   };
   $("#shopAdd", body).onclick = () => { shopDraft.push({ name: "", icon: "🛍️", url: "" }); shop(body); };
   $("#shopSave", body).onclick = async (e) => {
@@ -349,9 +361,10 @@ function shop(body, force) {
     const links = shopDraft.map((l) => ({
       name: (l.name || "").trim(), icon: (l.icon || "").trim() || "🛍️", url: safeUrl(l.url),
       ...(/^#[0-9a-f]{3,8}$/i.test(l.color || "") ? { color: l.color } : {}),
+      ...(okLogo(l.logo) && l.logo.length < 80000 ? { logo: l.logo } : {}),
     }));
     const bad = links.findIndex((l) => !l.name || !l.url);
-    if (bad >= 0) { err.textContent = `${bad + 1}번 칸의 ${links[bad].name ? "링크 주소를" : "이름을"}확인해 주세요.`; return; }
+    if (bad >= 0) { err.textContent = `${bad + 1}번 칸의 ${links[bad].name ? "링크 주소를" : "이름을"} 확인해 주세요.`; return; }
     err.textContent = ""; e.target.disabled = true;
     try { await saveShop(links); shopDraft = null; toast("저장했어요"); } catch { err.textContent = "저장하지 못했어요. 잠시 후 다시 시도해 주세요."; }
     e.target.disabled = false;

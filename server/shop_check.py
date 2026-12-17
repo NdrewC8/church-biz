@@ -62,3 +62,97 @@ def summary(results):
     if bad:
         lines.append("   새 링크를 받아 앱 관리 > 🛍️ 쇼핑에 붙여넣고 [저장]")
     return "\n".join(lines)
+
+
+# ───────── 로고 자동 채우기 ─────────
+# 앱은 보안 정책(CSP)상 외부 이미지를 못 쓰므로, 서버가 각 쇼핑몰 홈의 아이콘(apple-touch-icon 등)을 받아
+# data URL 로 biz_config/shop 의 links[].logo 에 넣는다. 관리자가 직접 올린 로고가 있으면 건드리지 않는다.
+import base64
+import re
+from urllib.parse import urljoin, urlparse
+
+# 수익 링크는 단축 주소라 그 주소의 아이콘이 아니라 쇼핑몰 홈의 아이콘을 받아야 한다
+BRAND_HOME = {
+    "coupang.com": "https://www.coupang.com/",
+    "naver.me": "https://shopping.naver.com/",
+    "naver.com": "https://shopping.naver.com/",
+    "ozip.me": "https://ohou.se/",
+    "ohou.se": "https://ohou.se/",
+    "kurly.com": "https://www.kurly.com/",
+    "oy.run": "https://www.oliveyoung.co.kr/",
+    "oliveyoung.co.kr": "https://www.oliveyoung.co.kr/",
+    "musinsa.com": "https://www.musinsa.com/",
+    "aliexpress.com": "https://www.aliexpress.com/",
+    "amzn.to": "https://www.amazon.com/",
+    "amazon.com": "https://www.amazon.com/",
+}
+LOGO_MAX = 40_000  # 받은 이미지 최대 크기(바이트). 문서 1MB 제한 안에 12칸이 들어가도록
+LINK_TAG = re.compile(r"<link\b[^>]*>", re.I)
+ATTR = re.compile(r'([a-z-]+)\s*=\s*["\']([^"\']*)["\']', re.I)
+
+
+def home_of(url):
+    host = (urlparse(url).hostname or "").lower()
+    for dom, home in BRAND_HOME.items():
+        if host == dom or host.endswith("." + dom):
+            return home
+    return f"https://{host}/" if host else ""
+
+
+def _get(url, limit, timeout=15):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read(limit + 1), (r.headers.get("Content-Type") or "").split(";")[0].strip().lower(), r.geturl()
+
+
+def icon_candidates(html, base):
+    """홈 HTML 의 <link rel=...icon> 을 좋은 순서로: apple-touch-icon > 큰 icon > 나머지, 마지막에 기본 경로"""
+    found = []
+    for tag in LINK_TAG.findall(html):
+        a = {k.lower(): v for k, v in ATTR.findall(tag)}
+        rel, href = a.get("rel", "").lower(), a.get("href", "")
+        if "icon" not in rel or not href or "mask-icon" in rel:
+            continue
+        size = max([int(n) for n in re.findall(r"(\d+)x\d+", a.get("sizes", ""))] or [0])
+        score = (2 if "apple-touch-icon" in rel else 1, size if size <= 256 else 0)
+        found.append((score, urljoin(base, href)))
+    found.sort(key=lambda x: x[0], reverse=True)
+    out = [u for _, u in found]
+    out += [urljoin(base, "/apple-touch-icon.png"), urljoin(base, "/favicon.ico")]
+    return list(dict.fromkeys(out))
+
+
+def fetch_logo(url):
+    """→ data URL 또는 None (사이트가 막거나 아이콘을 못 찾으면 None → 앱은 이모지 표시)"""
+    home = home_of(url)
+    if not home:
+        return None
+    try:
+        body, _, final = _get(home, MAX_READ)
+        html = body.decode("utf-8", "ignore")
+    except Exception:  # noqa: BLE001
+        html, final = "", home
+    for cand in icon_candidates(html, final)[:6]:
+        try:
+            data, ctype, _ = _get(cand, LOGO_MAX)
+        except Exception:  # noqa: BLE001
+            continue
+        if cand.lower().endswith(".ico") and not ctype.startswith("image/"):
+            ctype = "image/x-icon"
+        if ctype.startswith("image/") and 100 < len(data) <= LOGO_MAX:
+            return f"data:{ctype};base64,{base64.b64encode(data).decode()}"
+    return None
+
+
+def fill_logos(links):
+    """로고 없는 칸만 채운다 → (새 links, 채운 이름 목록)"""
+    out, filled = [], []
+    for l in links:
+        l = dict(l)
+        if not str(l.get("logo", "")).startswith("data:image/"):
+            logo = fetch_logo(l.get("url", ""))
+            if logo:
+                l["logo"] = logo
+                filled.append(l.get("name", ""))
+        out.append(l)
+    return out, filled
