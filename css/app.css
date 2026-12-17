@@ -243,6 +243,8 @@ main { max-width: 720px; margin: 0 auto; padding: 16px 16px 110px; /* 채팅 버
   background: none; border: 0; border-bottom: 1px solid var(--line); text-align: left; cursor: pointer; color: var(--t1); text-decoration: none; font-size: 1rem;
 }
 .menu > :last-child { border-bottom: 0; }
+.menu .ml { display: inline-flex; align-items: center; }
+.menu img.mlogo { width: 26px; height: 26px; border-radius: 7px; object-fit: contain; vertical-align: middle; margin-right: 8px; background: #fff; }
 .menu .danger { color: var(--danger); }
 .notice-box { padding: 14px 16px; border-radius: var(--r); background: var(--warn-l); color: var(--t1); font-size: .92rem; }
 .notice-box.info { background: var(--pl); }

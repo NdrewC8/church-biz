@@ -1,13 +1,12 @@
 // 관리자: 통계 · 회원(이용 정지) · 사업체 · CSV 미리 등록 · 챗봇 답변 · 쇼핑 링크 · 백업
 // 가입은 승인 없이 바로 이용. 가짜 가입은 매일 텔레그램 가입자 명단으로 확인 후 '이용 정지'.
 import {
-  S, setBlocked, markNotifsRead, answerChatQ, dismissChatQ, importBizRows, exportAll, deleteBiz, transferBiz, activeJobs, jobExpired, deleteJob, shopLinks, saveShop,
+  S, setBlocked, markNotifsRead, answerChatQ, dismissChatQ, importBizRows, exportAll, deleteBiz, transferBiz, activeJobs, jobExpired, deleteJob, shopLinks, saveShop, saveAppLogo,
 } from "../store.js";
 import { api } from "../auth.js";
 import { CATS, CAT_MAP } from "../config.js";
-import { $, $$, esc, safeUrl, ago, resizeImage, formatPhone, digits, isMobile, fmtDate, koSort, toast, openSheet, closeSheet, confirmBox, downloadText, promptBox } from "../util.js";
+import { $, $$, esc, safeUrl, ago, resizeImage, okLogo, formatPhone, digits, isMobile, fmtDate, koSort, toast, openSheet, closeSheet, confirmBox, downloadText, promptBox } from "../util.js";
 import { openBizForm } from "./biz.js";
-import { okLogo } from "./notices.js";
 import { go } from "../router.js";
 
 let tab = "members";
@@ -51,7 +50,7 @@ export const AdminView = {
 // ── 통계 ───────────────────────────────
 function stats(body) {
   const linked = S.biz.filter((b) => b.ownerUid);
-  const byCat = CATS.map((c) => [c, linked.filter((b) => (CAT_MAP[b.cat] ? b.cat : "기타") === c.key).length]).filter(([, n]) => n);
+  const byCat = CATS.map((c) => [c, linked.filter((b) => (CAT_MAP[b.cat]?.key || "기타") === c.key).length]).filter(([, n]) => n);
   const max = Math.max(1, ...byCat.map(([, n]) => n));
   const expired = S.jobs.filter(jobExpired);
   body.innerHTML = `
@@ -299,6 +298,7 @@ function upload(body) {
 
 // ── 쇼핑 링크 ──────────────────────────
 // 공지 탭 아래 제휴 쇼핑 칸. 서버가 매일 09시에 링크를 열어 보고 결과를 텔레그램·이 화면에 남긴다.
+const MAP_APPS = [["naver", "네이버 지도", "🟢"], ["kakao", "카카오맵", "🟡"], ["tmap", "티맵", "🔵"]];
 const ST_LABEL = { ok: ["ok", "정상"], broken: ["danger", "교체 필요"], unknown: ["warn", "자동 확인 불가"] };
 function shop(body, force) {
   if (force || !shopDraft) shopDraft = shopLinks().map((l) => ({ ...l }));
@@ -336,7 +336,29 @@ function shop(body, force) {
       <button class="btn soft" id="shopAdd" ${shopDraft.length >= 12 ? "disabled" : ""}>＋ 칸 추가</button>
       <button class="btn primary" id="shopSave" style="flex:1">저장</button>
     </div>
-    <p class="hint" id="shopErr" role="alert"></p>`;
+    <p class="hint" id="shopErr" role="alert"></p>
+    <div class="card pad" style="margin-top:18px" id="appLogos">
+      <p style="margin-top:0"><b>🗺️ 지도 앱 로고</b> <span class="muted small">업체 상세 → 길찾기 화면</span></p>
+      <p class="small muted">서버가 매일 9시에 비어 있는 로고를 받아 채워요. 못 받은 칸은 직접 올려 주세요(바로 저장돼요).</p>
+      ${MAP_APPS.map(([k, name, emoji]) => {
+        const l = okLogo(S.appLogos?.[k]);
+        return `<div class="row" style="display:flex;align-items:center;gap:10px;margin-top:10px">
+          <span class="shop-row"><span class="lg">${l ? `<img src="${l}" alt="${name} 로고">` : emoji}</span></span>
+          <b style="flex:1">${name}</b>
+          <label class="btn sm ghost">로고<input type="file" accept="image/*" data-app="${k}" hidden></label>
+          ${l ? `<button class="btn sm ghost" data-unapp="${k}">지우기</button>` : ""}
+        </div>`; }).join("")}
+    </div>`;
+  const al = $("#appLogos", body);
+  al.onchange = async (e) => {
+    const k = e.target.dataset.app; const f = e.target.files?.[0]; if (!k || !f) return;
+    try { await saveAppLogo(k, await resizeImage(f, 128, 0.9)); toast("로고를 저장했어요"); }
+    catch (er) { toast(er.message || "저장하지 못했어요"); }
+  };
+  al.onclick = async (e) => {
+    const b = e.target.closest("[data-unapp]"); if (!b) return;
+    try { await saveAppLogo(b.dataset.unapp, null); toast("지웠어요. 다음 점검 때 서버가 다시 받아요"); } catch { toast("지우지 못했어요"); }
+  };
   const rows = $("#shopRows", body);
   rows.onchange = async (e) => {
     if (!e.target.matches("[data-logo]")) return;

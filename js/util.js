@@ -35,6 +35,8 @@ export function fieldError(root, sel, msg, errEl) {
   if (errEl) errEl.textContent = msg;
   return false;
 }
+// 로고(서버가 받아 넣거나 관리자가 올린 data URL)만 허용
+export const okLogo = (s) => (/^data:image\/(png|jpeg|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=]+$/i.test(s || "") ? s : "");
 export const safeImg = (u) => (/^data:image\/(jpeg|png|webp|gif);base64,/.test(u || "") ? u : "");
 
 export const digits = (v) => String(v || "").replace(/\D/g, "");

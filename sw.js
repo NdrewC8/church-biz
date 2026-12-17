@@ -2,7 +2,7 @@
 // - 앱 화면(HTML/JS/CSS): 네트워크 우선, 실패하면 캐시 (오프라인에서도 앱 틀은 열림)
 // - 이미지·아이콘: 캐시 우선
 // - Firebase·API 요청은 건드리지 않음 (회원 데이터는 기기에 캐시하지 않음)
-const VERSION = "v2.0.5";
+const VERSION = "v2.0.6";
 const SHELL = `biznet-shell-${VERSION}`;
 const STATIC = "biznet-static-v2";
 const SHELL_FILES = [

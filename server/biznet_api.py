@@ -194,6 +194,7 @@ def score(text, qt):
     return sum(1 for g in qt if g in text)
 
 
+CAT_ALIAS = {"비즈니스": "비즈니스/전문서비스"}  # 앱 config.js 의 CAT_ALIAS 와 같게
 ALL_BIZ_MAX = 40   # 보이는 업체가 이 수 이하면 점수와 상관없이 모두 보낸다(지금처럼 적을 때 놓치지 않게)
 ALL_JOB_MAX = 20   # 구인구직은 최근 60개 안에서 고른다
 
@@ -224,13 +225,13 @@ def build_context(q):
     for b in pick[:ALL_BIZ_MAX]:
         rec = f" | ⭐ {b.get('recommendBy')} 추천" if b.get("recommended") else ""
         kw = ", ".join(b.get("kw") or [])
-        out.append(f"[업체] {b.get('name')} | 업종: {b.get('cat')} | 지역: {str(b.get('addr', ''))[:40]}"
+        out.append(f"[업체] {b.get('name')} | 업종: {CAT_ALIAS.get(b.get('cat'), b.get('cat'))} | 지역: {str(b.get('addr', ''))[:40]}"
                    f" | 교회: {b.get('ownerChurch', '')}{rec}{' | 키워드: ' + kw if kw else ''}"
                    f" | 소개: {(b.get('desc') or '')[:200]}")
     if any(w in q for w in ("업종", "몇 개", "몇개", "카테고리", "분야")):
         cats = defaultdict(int)
         for b in visible:
-            cats[b.get("cat", "기타")] += 1
+            cats[CAT_ALIAS.get(b.get("cat", "기타"), b.get("cat", "기타"))] += 1
         out.append("[업종별 업체 수] " + ", ".join(f"{k} {v}곳" for k, v in sorted(cats.items())))
     notices = sorted(coll("biz_notices"), key=lambda n: n.get("createdAt", ""), reverse=True)
     for n in notices[:20]:

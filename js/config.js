@@ -31,14 +31,17 @@ export const CATS = [
   { key: '생활/서비스', emoji: '🏠', color: '#5B9381' },
   { key: '자동차/운수', emoji: '🚗', color: '#6A7177' },
   { key: '건설/시설',   emoji: '🏗️', color: '#C29550' },
-  { key: '비즈니스',    emoji: '💼', color: '#596A99' },
+  { key: '비즈니스/전문서비스', emoji: '💼', color: '#596A99' }, // 법률·세무·보험·컨설팅 포함
   { key: 'IT/정보통신', emoji: '💻', color: '#4F8F9C' },
   { key: '농수산',      emoji: '🌾', color: '#7A9152' },
   { key: '여가/숙박',   emoji: '🏨', color: '#9469A3' },
   { key: '휴양관',      emoji: '🏖️', color: '#4F878B' },
   { key: '기타',        emoji: '📦', color: '#8B9095' },
 ];
+// 예전 이름으로 저장된 업체도 같은 업종으로 보이게(수정하면 새 이름으로 저장됨)
+export const CAT_ALIAS = { '비즈니스': '비즈니스/전문서비스' };
 export const CAT_MAP = Object.fromEntries(CATS.map(c => [c.key, c]));
+for (const [old, now] of Object.entries(CAT_ALIAS)) CAT_MAP[old] = CAT_MAP[now];
 
 // 제휴 쇼핑(공지 탭 아래 2열) 기본값. 관리자가 관리 > 🛍️ 쇼핑에서 저장하면 biz_config/shop 값이 우선한다.
 export const SHOP_LINKS = [

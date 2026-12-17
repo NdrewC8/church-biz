@@ -1,6 +1,6 @@
 // 공지: 고정글 우선 정렬, 이미지 슬라이더(매매주 방식), 링크 버튼, 첨부파일
 import { S, shopLinks, getMedia, putMedia, deleteMedia, saveNotice, deleteNotice } from "../store.js";
-import { $, esc, nl2br, safeUrl, safeImg, fmtDate, ago, toast, openSheet, closeSheet, confirmBox, resizeImage, fileToDataUrl, ICON } from "../util.js";
+import { $, esc, nl2br, safeUrl, safeImg, fmtDate, ago, toast, openSheet, closeSheet, confirmBox, resizeImage, fileToDataUrl, ICON, okLogo } from "../util.js";
 import { openViewer } from "./biz.js";
 import { SHOP_NOTICE } from "../config.js";
 
@@ -63,8 +63,6 @@ export const NoticeView = {
 };
 
 const okColor = (c) => (/^#[0-9a-f]{3,8}$/i.test(c || "") ? c : "var(--card2)");
-// 로고: 서버가 매일 쇼핑몰 아이콘을 받아 넣거나 관리자가 올린 data URL. 없으면 이모지
-export const okLogo = (s) => (/^data:image\/(png|jpeg|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=]+$/i.test(s || "") ? s : "");
 function shopHtml() {
   const list = shopLinks().filter((s) => safeUrl(s.url));
   if (!list.length) return "";

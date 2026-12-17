@@ -153,10 +153,10 @@ def icon_candidates(html, base):
     return list(dict.fromkeys(out))
 
 
-def fetch_logo(url, log=None):
+def fetch_logo(url, log=None, homes=None):
     """→ data URL 또는 None (사이트가 막거나 아이콘을 못 찾으면 None → 앱은 이모지 표시)"""
     say = log or (lambda *_: None)
-    for home in homes_of(url):
+    for home in homes or homes_of(url):
         try:
             body, final = _get(home, MAX_READ)
             html = body.decode("utf-8", "ignore")
@@ -195,9 +195,37 @@ def fill_logos(links):
     return out, notes
 
 
+# 업체 상세 '길찾기'의 지도 앱 로고 → biz_config/app_logos {naver, kakao, tmap}
+APP_HOMES = {
+    "naver": ["https://map.naver.com/", "https://m.map.naver.com/"],
+    "kakao": ["https://map.kakao.com/", "https://m.map.kakao.com/"],
+    "tmap": ["https://www.tmap.co.kr/", "https://www.tmapmobility.com/"],
+}
+APP_NAMES = {"naver": "네이버 지도", "kakao": "카카오맵", "tmap": "티맵"}
+
+
+def fill_app_logos(cur):
+    """cur: 지금 문서 값(dict). 없거나 깨진 것만 받는다 → (바꿀 값 dict, 바뀐 이름 목록)"""
+    upd, notes = {}, []
+    for key, homes in APP_HOMES.items():
+        if logo_ok(cur.get(key)):
+            continue
+        logo = fetch_logo("", homes=homes)
+        if logo:
+            upd[key] = logo
+            notes.append(APP_NAMES[key])
+    return upd, notes
+
+
 if __name__ == "__main__":
     # 로고가 안 받아질 때 원인 보기:  venv/bin/python shop_check.py https://naver.me/xiL4orWs
     import sys
+    if sys.argv[1:] == ["apps"]:  # 지도 앱 로고 받기 시험:  venv/bin/python shop_check.py apps
+        for k, h in APP_HOMES.items():
+            print("==", k)
+            r = fetch_logo("", log=print, homes=h)
+            print("결과:", (r[:40] + "…") if r else "못 받음")
+        sys.exit()
     for u in sys.argv[1:]:
         print("==", u)
         r = fetch_logo(u, log=print)

@@ -128,6 +128,14 @@ def shop_report(db):
             if filled:
                 db.collection("biz_config").document("shop").update({"links": new_links})
                 logo_note = "\n   🖼️ 로고 채움: " + ", ".join(filled)
+        # 지도 앱 로고(길찾기 화면)도 비어 있으면 채운다
+        app_ref = db.collection("biz_config").document("app_logos")
+        app_snap = app_ref.get()
+        upd, app_notes = shop_check.fill_app_logos((app_snap.to_dict() or {}) if app_snap.exists else {})
+        if upd:
+            upd["updatedAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            app_ref.set(upd, merge=True)
+            logo_note += "\n   🗺️ 지도 앱 로고 채움: " + ", ".join(app_notes)
         results = shop_check.check_links(links)
         if links:
             db.collection("biz_config").document("shop_status").set(

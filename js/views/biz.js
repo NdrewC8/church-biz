@@ -3,7 +3,7 @@ import { S, linkedBiz, bizById, myUid, isActive, likes, toggleLike, getMedia, pu
 import { CATS, CAT_MAP, CHURCHES, SITE_URL } from "../config.js";
 import {
   $, $$, esc, nl2br, safeUrl, safeImg, formatPhone, digits, telHref, isMobile, koSort, toast, openSheet, closeSheet,
-  confirmBox, resizeImage, shareLink, fieldError, ICON,
+  confirmBox, resizeImage, shareLink, fieldError, ICON, okLogo,
 } from "../util.js";
 import { go } from "../router.js";
 
@@ -112,15 +112,23 @@ export const ListView = {
 };
 
 // ── 상세 ───────────────────────────────
+// 지도 앱 아이콘: 서버가 받아 둔 실제 로고(biz_config/app_logos), 없으면 이모지
+const mapIc = (key, emoji) => {
+  const l = okLogo(S.appLogos?.[key]);
+  return l ? `<img class="mlogo" src="${l}" alt="" data-emoji="${emoji}">` : `${emoji} `;
+};
 function mapSheet(addr) {
   const q = encodeURIComponent(addr);
-  openSheet(`
+  const sh = openSheet(`
     <div class="menu card">
-      <a href="https://map.naver.com/p/search/${q}" target="_blank" rel="noopener noreferrer">🟢 네이버 지도 <span>›</span></a>
-      <a href="https://map.kakao.com/link/search/${q}" target="_blank" rel="noopener noreferrer">🟡 카카오맵 <span>›</span></a>
-      <a href="tmap://search?name=${q}">🔵 티맵 <span>›</span></a>
+      <a href="https://map.naver.com/p/search/${q}" target="_blank" rel="noopener noreferrer"><span class="ml">${mapIc("naver", "🟢")}네이버 지도</span> <span>›</span></a>
+      <a href="https://map.kakao.com/link/search/${q}" target="_blank" rel="noopener noreferrer"><span class="ml">${mapIc("kakao", "🟡")}카카오맵</span> <span>›</span></a>
+      <a href="tmap://search?name=${q}"><span class="ml">${mapIc("tmap", "🔵")}티맵</span> <span>›</span></a>
       <button data-copy>📋 주소 복사 <span>›</span></button>
-    </div>`, { title: "지도 앱 선택" }).querySelector("[data-copy]").onclick = async () => {
+    </div>`, { title: "지도 앱 선택" });
+  // 로고 그림이 깨지면 이모지로(CSP 상 onerror 속성은 못 씀)
+  sh.addEventListener("error", (e) => { const i = e.target.closest?.("img.mlogo"); if (i) i.replaceWith(i.dataset.emoji + " "); }, true);
+  sh.querySelector("[data-copy]").onclick = async () => {
       try { await navigator.clipboard.writeText(addr); toast("주소를 복사했어요"); } catch { window.prompt("주소", addr); }
     };
 }

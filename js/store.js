@@ -17,6 +17,7 @@ export const S = {
   reqIn: [],          // 내 구직 글에 받은 연락 요청
   shop: null,         // biz_config/shop (관리자가 저장한 쇼핑 링크)
   shopStatus: null,   // biz_config/shop_status (관리자만)
+  appLogos: null,     // biz_config/app_logos (지도 앱 로고: naver·kakao·tmap)
   reqOut: [],         // 내가 보낸 연락 요청
 };
 
@@ -40,7 +41,7 @@ export async function loadSession(user) {
   S.member = null;
   S.isAdmin = false;
   S.biz = S.jobs = S.notices = S.members = S.notifs = S.chatQs = S.reqIn = S.reqOut = [];
-  S.shop = S.shopStatus = null;
+  S.shop = S.shopStatus = S.appLogos = null;
   if (!user) { S.ready = true; emit(); return; }
 
   const [mSnap, aSnap] = await Promise.all([
@@ -75,6 +76,7 @@ function subscribeContent() {
   unsubs.push(fs.onSnapshot(col(C.jobs), (s) => { S.jobs = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(col(C.notices), (s) => { S.notices = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(ref(C.config, "shop"), (s) => { S.shop = s.exists() ? s.data() : null; emit(); }, err));
+  unsubs.push(fs.onSnapshot(ref(C.config, "app_logos"), (s) => { S.appLogos = s.exists() ? s.data() : null; emit(); }, err));
 }
 
 function subscribeAdmin() {
@@ -220,6 +222,9 @@ export const deleteReq = (id) => fs.deleteDoc(ref(C.reqs, id));
 
 // ── 제휴 쇼핑 링크 ─────────────────────
 export const shopLinks = () => (S.shop?.links?.length ? S.shop.links : SHOP_LINKS);
+// 지도 앱 로고: key = naver | kakao | tmap, logo = data URL 또는 null(지우기 → 다음 점검 때 서버가 다시 받음)
+export const saveAppLogo = (key, logo) =>
+  fs.setDoc(ref(C.config, "app_logos"), { [key]: logo || fs.deleteField(), updatedAt: nowIso() }, { merge: true });
 export const saveShop = (links) =>
   fs.setDoc(ref(C.config, "shop"), { links, updatedAt: nowIso(), updatedBy: S.member?.name || "관리자" });
 

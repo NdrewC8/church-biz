@@ -167,12 +167,20 @@ service cloud.firestore {
         || (signedIn() && (resource.data.seekerUid == uid() || resource.data.fromUid == uid()));
     }
 
-    // 설정: shop = 공지 탭 아래 제휴 쇼핑 링크(관리자 저장), shop_status = 서버가 매일 확인한 결과(서버만 씀)
+    // 설정: shop = 공지 탭 아래 제휴 쇼핑 링크(관리자 저장), shop_status = 서버가 매일 확인한 결과(서버만 씀),
+    //       app_logos = 지도 앱 로고(관리자·서버)
     match /biz_config/{cid} {
       allow read: if isMember() || isBizAdmin();
-      allow write: if isBizAdmin() && cid == 'shop'
-        && request.resource.data.keys().hasOnly(['links', 'updatedAt', 'updatedBy'])
-        && request.resource.data.links is list && request.resource.data.links.size() <= 12;
+      allow write: if isBizAdmin() && (
+        (cid == 'shop'
+          && request.resource.data.keys().hasOnly(['links', 'updatedAt', 'updatedBy'])
+          && request.resource.data.links is list && request.resource.data.links.size() <= 12)
+        // 지도 앱 로고(업체 상세 '길찾기'). 서버도 매일 비어 있는 칸을 채운다
+        || (cid == 'app_logos'
+          && request.resource.data.keys().hasOnly(['naver', 'kakao', 'tmap', 'updatedAt'])
+          && (!('naver' in request.resource.data) || (request.resource.data.naver is string && request.resource.data.naver.size() < 80000))
+          && (!('kakao' in request.resource.data) || (request.resource.data.kakao is string && request.resource.data.kakao.size() < 80000))
+          && (!('tmap' in request.resource.data) || (request.resource.data.tmap is string && request.resource.data.tmap.size() < 80000))));
     }
 
     // 공지: 회원 열람, 관리자 작성
