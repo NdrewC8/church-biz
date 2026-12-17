@@ -15,6 +15,11 @@ export const NoticeView = {
       <h1 class="h1">공지사항 ${S.isAdmin ? `<button class="btn sm primary" id="addN">${ICON.plus} 글쓰기</button>` : ""}</h1>
       <div class="stack" id="nlist"></div>
       <div id="shop"></div>`;
+    // 로고 그림이 깨지면 이모지로 바꿔 보여 준다(CSP 상 onerror 속성은 못 씀)
+    $("#shop", el).addEventListener("error", (e) => {
+      const ic = e.target.closest?.(".ic.logo"); if (!ic) return;
+      ic.classList.remove("logo"); ic.textContent = ic.dataset.emoji || "🛍️";
+    }, true);
     $("#addN", el)?.addEventListener("click", () => openNoticeForm());
     $("#nlist", el).addEventListener("click", (e) => {
       const hd = e.target.closest("[data-toggle]");
@@ -69,7 +74,7 @@ function shopHtml() {
     <p class="hint" style="margin-top:-4px">Biz-net 운영에 보탬이 됩니다.</p>
     <div class="shop-grid">${list.map((s) => `
       <a class="shop" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer sponsored">
-        ${okLogo(s.logo) ? `<span class="ic logo" aria-hidden="true"><img src="${okLogo(s.logo)}" alt=""></span>`
+        ${okLogo(s.logo) ? `<span class="ic logo" data-emoji="${esc(s.icon || "🛍️")}" aria-hidden="true"><img src="${okLogo(s.logo)}" alt=""></span>`
           : `<span class="ic" style="background:${okColor(s.color)}" aria-hidden="true">${esc(s.icon || "🛍️")}</span>`}
         <b class="nm">${esc(s.name)}</b>
       </a>`).join("")}</div>

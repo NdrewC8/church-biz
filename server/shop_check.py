@@ -71,38 +71,69 @@ import base64
 import re
 from urllib.parse import urljoin, urlparse
 
-# 수익 링크는 단축 주소라 그 주소의 아이콘이 아니라 쇼핑몰 홈의 아이콘을 받아야 한다
+# 수익 링크는 단축 주소라 그 주소의 아이콘이 아니라 쇼핑몰 홈의 아이콘을 받아야 한다.
+# 홈이 자동 접속을 막는 곳이 있어 후보를 여러 개 둔다(앞에서부터 시도)
 BRAND_HOME = {
-    "coupang.com": "https://www.coupang.com/",
-    "naver.me": "https://shopping.naver.com/",
-    "naver.com": "https://shopping.naver.com/",
-    "ozip.me": "https://ohou.se/",
-    "ohou.se": "https://ohou.se/",
-    "kurly.com": "https://www.kurly.com/",
-    "oy.run": "https://www.oliveyoung.co.kr/",
-    "oliveyoung.co.kr": "https://www.oliveyoung.co.kr/",
-    "musinsa.com": "https://www.musinsa.com/",
-    "aliexpress.com": "https://www.aliexpress.com/",
-    "amzn.to": "https://www.amazon.com/",
-    "amazon.com": "https://www.amazon.com/",
+    "coupang.com": ["https://www.coupang.com/", "https://m.coupang.com/"],
+    "naver.me": ["https://shopping.naver.com/", "https://www.naver.com/"],
+    "naver.com": ["https://shopping.naver.com/", "https://www.naver.com/"],
+    "ozip.me": ["https://ohou.se/"],
+    "ohou.se": ["https://ohou.se/"],
+    "kurly.com": ["https://www.kurly.com/"],
+    "oy.run": ["https://www.oliveyoung.co.kr/", "https://m.oliveyoung.co.kr/"],
+    "oliveyoung.co.kr": ["https://www.oliveyoung.co.kr/", "https://m.oliveyoung.co.kr/"],
+    "musinsa.com": ["https://www.musinsa.com/"],
+    "aliexpress.com": ["https://www.aliexpress.com/"],
+    "amzn.to": ["https://www.amazon.com/"],
+    "amazon.com": ["https://www.amazon.com/"],
 }
 LOGO_MAX = 40_000  # 받은 이미지 최대 크기(바이트). 문서 1MB 제한 안에 12칸이 들어가도록
 LINK_TAG = re.compile(r"<link\b[^>]*>", re.I)
 ATTR = re.compile(r'([a-z-]+)\s*=\s*["\']([^"\']*)["\']', re.I)
 
 
-def home_of(url):
+def homes_of(url):
     host = (urlparse(url).hostname or "").lower()
-    for dom, home in BRAND_HOME.items():
+    for dom, homes in BRAND_HOME.items():
         if host == dom or host.endswith("." + dom):
-            return home
-    return f"https://{host}/" if host else ""
+            return homes
+    return [f"https://{host}/"] if host else []
+
+
+def sniff(data):
+    """파일 앞부분으로 진짜 이미지인지 확인 → MIME 또는 None.
+    (서버가 image/png 라고 하면서 차단 페이지를 주는 경우가 있어 Content-Type 은 믿지 않는다)"""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:4] == b"GIF8":
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:4] == b"\x00\x00\x01\x00":
+        return "image/x-icon"
+    head = data[:600].lstrip().lower()
+    if (head.startswith(b"<svg") or head.startswith(b"<?xml")) and b"<svg" in head:
+        return "image/svg+xml"
+    return None
+
+
+def logo_ok(data_url):
+    """이미 저장된 로고가 실제 이미지인지(깨진 로고는 다시 받는다)"""
+    m = re.match(r"data:image/[a-z0-9.+-]+;base64,(.+)$", str(data_url or ""), re.I)
+    if not m:
+        return False
+    try:
+        return sniff(base64.b64decode(m.group(1))[:600]) is not None
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _get(url, limit, timeout=15):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read(limit + 1), (r.headers.get("Content-Type") or "").split(";")[0].strip().lower(), r.geturl()
+        return r.read(limit + 1), r.geturl()
 
 
 def icon_candidates(html, base):
@@ -122,37 +153,52 @@ def icon_candidates(html, base):
     return list(dict.fromkeys(out))
 
 
-def fetch_logo(url):
+def fetch_logo(url, log=None):
     """→ data URL 또는 None (사이트가 막거나 아이콘을 못 찾으면 None → 앱은 이모지 표시)"""
-    home = home_of(url)
-    if not home:
-        return None
-    try:
-        body, _, final = _get(home, MAX_READ)
-        html = body.decode("utf-8", "ignore")
-    except Exception:  # noqa: BLE001
-        html, final = "", home
-    for cand in icon_candidates(html, final)[:6]:
+    say = log or (lambda *_: None)
+    for home in homes_of(url):
         try:
-            data, ctype, _ = _get(cand, LOGO_MAX)
-        except Exception:  # noqa: BLE001
-            continue
-        if cand.lower().endswith(".ico") and not ctype.startswith("image/"):
-            ctype = "image/x-icon"
-        if ctype.startswith("image/") and 100 < len(data) <= LOGO_MAX:
-            return f"data:{ctype};base64,{base64.b64encode(data).decode()}"
+            body, final = _get(home, MAX_READ)
+            html = body.decode("utf-8", "ignore")
+            say("홈", home, "→", final, len(body), "바이트")
+        except Exception as e:  # noqa: BLE001
+            html, final = "", home
+            say("홈", home, "실패", type(e).__name__, getattr(e, "code", ""))
+        for cand in icon_candidates(html, final)[:6]:
+            try:
+                data, _ = _get(cand, LOGO_MAX)
+            except Exception as e:  # noqa: BLE001
+                say("  아이콘", cand, "실패", type(e).__name__, getattr(e, "code", ""))
+                continue
+            mime = sniff(data)
+            say("  아이콘", cand, len(data), "바이트", mime or "이미지 아님")
+            if mime and 100 < len(data) <= LOGO_MAX:
+                return f"data:{mime};base64,{base64.b64encode(data).decode()}"
     return None
 
 
 def fill_logos(links):
-    """로고 없는 칸만 채운다 → (새 links, 채운 이름 목록)"""
-    out, filled = [], []
+    """로고가 없거나 깨진 칸만 채운다(관리자가 올린 정상 로고는 그대로)
+    → (새 links, 바뀐 내용 목록). 목록이 비어 있지 않을 때만 저장하면 된다"""
+    out, notes = [], []
     for l in links:
         l = dict(l)
-        if not str(l.get("logo", "")).startswith("data:image/"):
+        if not logo_ok(l.get("logo")):
+            broken = bool(l.pop("logo", None))
             logo = fetch_logo(l.get("url", ""))
             if logo:
                 l["logo"] = logo
-                filled.append(l.get("name", ""))
+                notes.append(l.get("name", ""))
+            elif broken:
+                notes.append(l.get("name", "") + "(깨진 로고 지움)")
         out.append(l)
-    return out, filled
+    return out, notes
+
+
+if __name__ == "__main__":
+    # 로고가 안 받아질 때 원인 보기:  venv/bin/python shop_check.py https://naver.me/xiL4orWs
+    import sys
+    for u in sys.argv[1:]:
+        print("==", u)
+        r = fetch_logo(u, log=print)
+        print("결과:", (r[:40] + "…") if r else "못 받음")
