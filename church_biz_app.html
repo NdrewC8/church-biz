@@ -4,14 +4,37 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>사랑하는교회 Biz-net</title>
-  <meta http-equiv="refresh" content="0; url=./">
   <meta property="og:title" content="사랑하는교회 Biz-net">
   <meta property="og:description" content="사랑하는교회 성도 비즈니스 네트워크">
   <meta property="og:image" content="https://beloved-biz.kr/icon-512.png">
+  <noscript><meta http-equiv="refresh" content="0; url=./?v=2"></noscript>
 </head>
 <body>
-  <!-- v1 주소(이미 설치된 앱·공유 링크)를 v2로 넘긴다. #biz=ID 링크도 유지 -->
+  <!-- v1 주소(이미 설치된 앱·공유 링크)를 v2로 넘긴다.
+       v1 서비스워커가 첫 화면('/')을 옛 버전으로 캐시해 두고 계속 내주기 때문에(→ 여기로 다시 와서 무한 반복),
+       옛 서비스워커와 캐시를 지운 뒤, 캐시에 없는 주소(?v=2)로 넘긴다. #biz=ID 링크도 유지 -->
   <p style="font-family:sans-serif;text-align:center;margin-top:40vh">새 버전으로 이동 중…</p>
-  <script>location.replace('./' + location.hash);</script>
+  <script>
+    (function () {
+      var target = './?v=2' + location.hash;
+      var done = false;
+      function go() { if (!done) { done = true; location.replace(target); } }
+      setTimeout(go, 2500); // 정리가 늦어도 넘어감
+      var jobs = [];
+      try {
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+          jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+            return Promise.all(rs.map(function (r) { return r.unregister(); }));
+          }));
+        }
+        if (window.caches && caches.keys) {
+          jobs.push(caches.keys().then(function (ks) {
+            return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+          }));
+        }
+      } catch (e) {}
+      Promise.all(jobs).then(go, go);
+    })();
+  </script>
 </body>
 </html>

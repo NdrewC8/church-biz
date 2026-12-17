@@ -215,7 +215,8 @@ export function downloadText(filename, text, mime = "application/json") {
 // ── 공유 ──
 // 실제 주소(beloved-biz.kr)에서 열면 그 주소로, 로컬·미리보기에서 열면 지금 주소로 링크를 만든다
 export function appUrl(hash = "") {
-  const base = /(^|\.)beloved-biz\.kr$/.test(location.hostname) ? "https://beloved-biz.kr/" : location.origin + location.pathname;
+  // ?v=2: 옛 v1 서비스워커가 남은 폰에서도 캐시된 v1 첫 화면 대신 새 화면을 받게 함
+  const base = /(^|\.)beloved-biz\.kr$/.test(location.hostname) ? "https://beloved-biz.kr/?v=2" : location.origin + location.pathname;
   return base + (hash ? "#" + hash : "");
 }
 // 휴대폰: 공유창(카톡 등) → 실패하면 복사. PC: 바로 복사하고 알려 줌
