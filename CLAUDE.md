@@ -49,10 +49,10 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 | biz_members/{uid} | name, phone(숫자), church, role, no, approved(가입 시 true, false=이용 정지), likes[], consent{}, mustChangePw | 본인·관리자 | 본인(approved·번호 제외)·관리자 |
 | biz_blocked/{phone} | 이용 정지 번호 (이 번호로는 재가입 불가) | 관리자 | 관리자 |
 | biz_admins/{uid} | 관리자 표시 | 본인 | 없음(콘솔) |
-| biz_businesses/{id} | name, cat, ownerUid, ownerName/Church/Role, mobile, mobilePublic, bizPhone, addr, desc, web, regNo, kw[], images[mediaId], thumb, claimPhone | 회원 | 활성 회원(본인 것)·관리자 |
+| biz_businesses/{id} | name, cat, ownerUid, ownerName/Church/Role, mobile, mobilePublic, bizPhone, addr, desc, web, regNo, kw[], images[mediaId], thumb, claimPhone | 회원(연결된 업체만), 미연결 업체는 관리자·같은 번호 본인만 | 활성 회원(본인 것)·관리자 |
 | biz_jobs/{id} | kind(hire/seek), title, duty, qual, pref, cond, type, salary, location, deadline, bizId, ownerUid, expiresAt | 회원 | 활성 회원·관리자. hire 는 본인 사업체만, contactPhone 은 seek 글에 본인 번호만 |
 | biz_notices/{id} | title, content, pinned, images[], files[{id,name,size,type}], link{label,url} | 회원 | 관리자 |
-| biz_media/{id} | data(data URL, <1MB), ownerUid, kind | 회원 | 활성 회원 생성, 본인·관리자 삭제 |
+| biz_media/{id} | data(data URL, <1MB), ownerUid, kind | 회원(ID로 단건만, 목록은 관리자) | 활성 회원 생성, 본인·관리자 삭제 |
 | biz_notifications | 신규 가입 알림 (전화번호 없음) | 관리자 | 가입자 본인 생성 |
 | biz_chat_questions / biz_chat_qa | 챗봇 확인요청 질문 / 운영자 답변(FAQ) | 관리자 | 서버 / 관리자 |
 | data/*, notifications | **v1 데이터 (전환 기간만 열려 있음)** | | |
@@ -61,6 +61,8 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
   → `approved:false` + `biz_blocked/{번호}` 생성(`store.setBlocked`). 규칙의 `isActive()` 가 글쓰기를 막고, 같은 번호 재가입도 막힘.
 - 가입자 검수: `server/daily_signups.py` 가 매일 09:00(KST) 최근 24시간 가입자 명단(번호 포함 CSV)을 운영자 텔레그램으로 보냄.
   이상한 이름·번호 패턴·동명이인·사업체 과다 등록은 ⚠️ 표시. systemd 타이머 `biznet-daily.timer`.
+- 미연결 업체에는 v1 명단·CSV의 사장님 이름·번호가 들어 있다. 회원 앱은 `where("ownerUid","!=",null)` 로만 구독하고,
+  규칙도 미연결 문서는 관리자와 `claimPhone == 내 번호` 인 회원만 읽게 막는다. 회원용 사업체 조회에 이 조건을 빼면 규칙에 막힌다.
 - 사업체 연결: 관리자 CSV 업로드나 v1 이전으로 생긴 "미연결" 업체(`ownerUid:null, claimPhone`)는
   같은 번호로 가입한 회원이 마이페이지에서 연결 (규칙이 번호 일치를 확인).
 - 사업체 삭제 시 사진(biz_media)과 그 업체 구인글도 함께 삭제 (`store.deleteBiz`).
@@ -91,7 +93,7 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 - `firebase emulators:start --only firestore,auth --project church-biz` + `python3 -m http.server 8000`
   → http://127.0.0.1:8000/?emu=1
 - 관리자 만들기(에뮬레이터): Firestore 에뮬레이터 REST 에 `Authorization: Bearer owner` 로 `biz_admins/{uid}` 생성.
-- 규칙 테스트: @firebase/rules-unit-testing 으로 회원/이용 정지/관리자/비회원 케이스 확인(2026-12 기준 48개 통과).
+- 규칙 테스트: @firebase/rules-unit-testing 으로 회원/이용 정지/관리자/비회원 케이스 확인(2026-12 기준 57개 통과).
 - 일일 명단 미리보기: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 python3 server/daily_signups.py --print` (텔레그램 발송 안 함).
 - 시트(`openSheet`)는 history 로 닫힌다. 시트를 닫고 화면을 옮길 땐 `closeSheet().then(() => go(...))` 처럼 닫힘을 기다릴 것.
 

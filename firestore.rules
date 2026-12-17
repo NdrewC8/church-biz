@@ -91,7 +91,10 @@ service cloud.firestore {
           && (!('kw' in d) || (d.kw is list && d.kw.size() <= 10))
           && (!('images' in d) || (d.images is list && d.images.size() <= 5));
       }
-      allow read: if isMember() || isBizAdmin();
+      // 미연결 업체(ownerUid=null: v1 명단·CSV 업로드)는 사장님 이름·번호가 들어 있으므로
+      // 관리자와 그 번호로 가입한 본인(연결용)만 읽는다. 회원 앱은 ownerUid != null 조건으로만 조회
+      allow read: if isBizAdmin()
+        || (isMember() && (resource.data.ownerUid != null || resource.data.claimPhone == me().phone));
       allow create: if validBiz(request.resource.data) && (
         isBizAdmin()   // 관리자: CSV 업로드로 미연결(ownerUid=null) 업체도 등록 가능
         || (isActive() && request.resource.data.ownerUid == uid()));
@@ -141,7 +144,9 @@ service cloud.firestore {
 
     // 이미지·첨부파일 (data URL, 문서 하나에 한 개, 약 700KB 이하. 이미지는 앱에서 축소 후 저장)
     match /biz_media/{mediaId} {
-      allow read: if isMember() || isBizAdmin();
+      // 사진은 문서 ID 로만 열람(get). 전체 목록 조회는 관리자만 — 미연결 업체 사진까지 훑어보지 못하게
+      allow get: if isMember() || isBizAdmin();
+      allow list: if isBizAdmin();
       allow create: if (isActive() || isBizAdmin())
         && request.resource.data.ownerUid == uid()
         && request.resource.data.data is string

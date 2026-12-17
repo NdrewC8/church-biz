@@ -61,7 +61,9 @@ export async function loadSession(user) {
 
 function subscribeContent() {
   const err = (e) => console.warn("구독 오류", e.code || e);
-  unsubs.push(fs.onSnapshot(col(C.biz), (s) => { S.biz = snapList(s); emit(); }, err));
+  // 회원은 연결된 사업체만 받는다(미연결 업체는 규칙상 관리자·본인만 읽기 가능). 관리자는 전체
+  const bizQ = S.isAdmin ? col(C.biz) : fs.query(col(C.biz), fs.where("ownerUid", "!=", null));
+  unsubs.push(fs.onSnapshot(bizQ, (s) => { S.biz = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(col(C.jobs), (s) => { S.jobs = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(col(C.notices), (s) => { S.notices = snapList(s); emit(); }, err));
 }
