@@ -1,24 +1,17 @@
 {
   "name": "사랑하는교회 비즈니스 네트워크",
   "short_name": "Biz-net",
-  "description": "성도 비즈니스 네트워크",
-  "start_url": "./church_biz_app.html",
+  "description": "사랑하는교회 성도 비즈니스 네트워크",
+  "id": "./",
+  "start_url": "./?source=pwa",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#C8185A",
   "orientation": "portrait",
+  "lang": "ko",
   "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ]
 }

@@ -1,0 +1,277 @@
+// 관리자: 통계 · 회원 승인 · 사업체 · CSV 미리 등록 · 챗봇 답변 · 백업
+import {
+  S, setApproved, markNotifsRead, answerChatQ, dismissChatQ, importBizRows, exportAll, deleteBiz, activeJobs, jobExpired, deleteJob,
+} from "../store.js";
+import { api } from "../auth.js";
+import { CATS, CAT_MAP } from "../config.js";
+import { $, $$, esc, formatPhone, digits, isMobile, fmtDate, koSort, toast, openSheet, closeSheet, confirmBox, downloadText, promptBox } from "../util.js";
+import { openBizForm } from "./biz.js";
+import { go } from "../router.js";
+
+let tab = "members";
+const MF = { q: "", show: "all", sort: "new" };
+let csvRows = [];
+
+const TABS = [["stats", "📊 통계"], ["members", "👥 회원"], ["biz", "🏪 사업체"], ["chat", "💬 챗봇"], ["upload", "📥 업로드"], ["backup", "💾 백업"]];
+
+export const AdminView = {
+  mount(el) {
+    this.el = el;
+    if (!S.isAdmin) { el.innerHTML = `<div class="empty">관리자만 볼 수 있어요</div>`; return; }
+    markNotifsRead();
+    el.innerHTML = `
+      <h1 class="h1">관리자</h1>
+      <div class="chips" id="atabs" role="tablist">${TABS.map(([k, l]) => `<button class="chip" role="tab" data-t="${k}" aria-pressed="${tab === k}">${l}<span data-cnt="${k}"></span></button>`).join("")}</div>
+      <div id="abody" style="margin-top:10px"></div>`;
+    $("#atabs", el).onclick = (e) => {
+      const b = e.target.closest("[data-t]"); if (!b) return;
+      tab = b.dataset.t;
+      $$("[data-t]", el).forEach((x) => x.setAttribute("aria-pressed", x.dataset.t === tab));
+      this.update(true);
+    };
+    this.update(true);
+  },
+  update(force) {
+    const body = $("#abody", this.el); if (!body) return;
+    const pending = S.members.filter((m) => !m.approved).length;
+    const openQ = S.chatQs.filter((q) => q.status === "open").length;
+    const cnt = (k, n) => { const s = this.el.querySelector(`[data-cnt="${k}"]`); if (s) s.textContent = n ? ` ${n}` : ""; };
+    cnt("members", pending); cnt("chat", openQ);
+    // 입력 중인 폼이 있으면 다시 그리지 않음
+    if (!force && body.contains(document.activeElement) && document.activeElement.matches("input,textarea,select")) return;
+    ({ stats, members, biz, chat, upload, backup })[tab](body);
+  },
+};
+
+// ── 통계 ───────────────────────────────
+function stats(body) {
+  const linked = S.biz.filter((b) => b.ownerUid);
+  const byCat = CATS.map((c) => [c, linked.filter((b) => b.cat === c.key).length]).filter(([, n]) => n);
+  const max = Math.max(1, ...byCat.map(([, n]) => n));
+  const expired = S.jobs.filter(jobExpired);
+  body.innerHTML = `
+    <div class="stats">
+      <div class="card stat"><b>${S.members.length}</b><span>전체 회원</span></div>
+      <div class="card stat"><b>${S.members.filter((m) => !m.approved).length}</b><span>승인 대기</span></div>
+      <div class="card stat"><b>${linked.length}</b><span>등록 사업체</span></div>
+      <div class="card stat"><b>${S.biz.length - linked.length}</b><span>미연결 사업체</span></div>
+      <div class="card stat"><b>${activeJobs().length}</b><span>게시 중인 구인구직</span></div>
+      <div class="card stat"><b>${S.members.filter((m) => m.mustChangePw).length}</b><span>비밀번호 변경 필요</span></div>
+    </div>
+    <h2 class="h2">업종별 사업체</h2>
+    <div class="card pad">${byCat.map(([c, n]) => `<div class="bar-row"><span class="lb">${c.emoji} ${esc(c.key)}</span><span class="bar"><i style="width:${(n / max) * 100}%"></i></span><span class="n">${n}</span></div>`).join("") || '<p class="muted">아직 없어요</p>'}</div>
+    ${expired.length ? `<h2 class="h2">기간 지난 구인구직 ${expired.length}건 <button class="btn sm ghost" id="purge">정리</button></h2>` : ""}`;
+  $("#purge", body)?.addEventListener("click", async () => {
+    if (!(await confirmBox(`기간이 지난 글 ${expired.length}건을 삭제할까요?`, { ok: "삭제", danger: true }))) return;
+    await Promise.all(expired.map((j) => deleteJob(j.id).catch(() => {})));
+    toast("정리했어요");
+  });
+}
+
+// ── 회원 ───────────────────────────────
+function members(body) {
+  const q = MF.q.toLowerCase();
+  let list = S.members.filter((m) =>
+    (MF.show === "all" || (MF.show === "wait" ? !m.approved : m.approved)) &&
+    (!q || [m.name, m.phone, m.church, m.role, m.no].join(" ").toLowerCase().includes(q)));
+  list.sort(MF.sort === "name" ? (a, b) => koSort(a.name, b.name)
+    : MF.sort === "church" ? (a, b) => koSort(a.church, b.church) || koSort(a.name, b.name)
+    : (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const pending = S.members.filter((m) => !m.approved).length;
+  body.innerHTML = `
+    ${pending ? `<div class="notice-box" style="margin-bottom:10px">⏳ 승인 대기 회원 <b>${pending}명</b></div>` : ""}
+    <input class="input" id="mq" type="search" placeholder="이름, 전화번호, 교회, 직분" value="${esc(MF.q)}">
+    <div class="filter-row">
+      <select class="select" id="mshow"><option value="all">전체</option><option value="wait" ${MF.show === "wait" ? "selected" : ""}>승인 대기</option><option value="ok" ${MF.show === "ok" ? "selected" : ""}>승인됨</option></select>
+      <select class="select" id="msort"><option value="new">가입순</option><option value="name" ${MF.sort === "name" ? "selected" : ""}>이름순</option><option value="church" ${MF.sort === "church" ? "selected" : ""}>교회순</option></select>
+    </div>
+    <div class="count">${list.length}명</div>
+    <div class="card" id="mlist">${list.map((m) => `
+      <div class="row-item">
+        <div class="grow"><b>${esc(m.name)}</b> <span class="sub">${esc(m.role)} · ${esc(m.church)}${m.no ? " · " + esc(m.no) : ""}</span>
+          <div class="sub">${esc(formatPhone(m.phone))} · 가입 ${esc(fmtDate(m.createdAt))} ${m.mustChangePw ? "· 🔑변경필요" : ""}</div></div>
+        <div class="row-actions">
+          ${m.approved ? `<button class="btn sm ghost" data-revoke="${esc(m.id)}">승인 취소</button>` : `<button class="btn sm primary" data-approve="${esc(m.id)}">승인</button>`}
+          <button class="btn sm ghost" data-more="${esc(m.id)}" aria-label="더보기">⋯</button>
+        </div>
+      </div>`).join("") || '<div class="empty">회원이 없어요</div>'}</div>`;
+  const mq = $("#mq", body);
+  mq.oninput = () => { MF.q = mq.value; members(body); const n = $("#mq", body); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+  $("#mshow", body).onchange = (e) => { MF.show = e.target.value; members(body); };
+  $("#msort", body).onchange = (e) => { MF.sort = e.target.value; members(body); };
+  $("#mlist", body).onclick = async (e) => {
+    const a = e.target.closest("[data-approve]"), r = e.target.closest("[data-revoke]"), mo = e.target.closest("[data-more]");
+    try {
+      if (a) { await setApproved(a.dataset.approve, true); toast("승인했어요"); }
+      if (r) { await setApproved(r.dataset.revoke, false); toast("승인을 취소했어요"); }
+    } catch { toast("변경하지 못했어요"); }
+    if (mo) memberMenu(S.members.find((m) => m.id === mo.dataset.more));
+  };
+}
+
+function memberMenu(m) {
+  if (!m) return;
+  const bd = openSheet(`
+    <p><b>${esc(m.name)}</b> ${esc(m.role)} · ${esc(m.church)}<br><span class="muted small">${esc(formatPhone(m.phone))}</span></p>
+    <div class="card menu">
+      <button data-reset>🔑 임시 비밀번호 발급 <span>›</span></button>
+      <button class="danger" data-del>회원 삭제 <span>›</span></button>
+    </div>
+    <p class="hint">비밀번호는 암호화되어 있어 운영자도 볼 수 없어요. 잊어버린 회원에게는 임시 비밀번호를 발급해 주세요.</p>`, { title: "회원 관리" });
+  $("[data-reset]", bd).onclick = async () => {
+    if (!(await confirmBox(`${m.name}님에게 임시 비밀번호를 발급할까요?\n기존 비밀번호는 사용할 수 없게 돼요.`))) return;
+    try {
+      const r = await api("/api/admin/reset-password", { uid: m.id });
+      openSheet(`<p>${esc(m.name)}님의 임시 비밀번호</p>
+        <p style="font-size:1.6rem;font-weight:800;letter-spacing:.08em;text-align:center;margin:16px 0">${esc(r.tempPassword)}</p>
+        <p class="hint">본인에게만 직접 전달해 주세요. 로그인 후 비밀번호 변경 안내가 표시돼요. 이 창을 닫으면 다시 볼 수 없어요.</p>`, { title: "임시 비밀번호" });
+    } catch (e) { toast(e.status === 403 ? "관리자 권한이 없어요" : "서버에 연결하지 못했어요"); }
+  };
+  $("[data-del]", bd).onclick = async () => {
+    const typed = await promptBox(`${m.name}님의 회원 정보와 로그인 계정을 삭제해요.\n확인을 위해 '삭제'라고 입력해 주세요.`);
+    if (typed !== "삭제") return;
+    try {
+      await api("/api/admin/delete-member", { uid: m.id });
+      toast("삭제했어요");
+    } catch { toast("서버에 연결하지 못해 삭제하지 못했어요"); }
+  };
+}
+
+// ── 사업체 ─────────────────────────────
+function biz(body) {
+  const f = biz.f || (biz.f = { q: "", show: "linked" });
+  const q = f.q.toLowerCase();
+  const list = S.biz.filter((b) => (f.show === "linked" ? b.ownerUid : !b.ownerUid))
+    .filter((b) => !q || [b.name, b.cat, b.ownerName, b.addr, b.claimPhone, b.mobile].join(" ").toLowerCase().includes(q))
+    .sort((a, b) => koSort(a.name, b.name));
+  body.innerHTML = `
+    <input class="input" id="bq" type="search" placeholder="업체명, 업종, 대표, 번호" value="${esc(f.q)}">
+    <div class="filter-row">
+      <select class="select" id="bshow"><option value="linked">회원 연결됨</option><option value="un" ${f.show === "un" ? "selected" : ""}>미연결 (가입 대기)</option></select>
+      <button class="btn sm primary" id="badd">+ 등록</button>
+    </div>
+    <div class="count">${list.length}곳 ${f.show === "un" ? "· 해당 번호로 가입하면 본인이 연결할 수 있어요" : ""}</div>
+    <div class="card" id="blist">${list.map((b) => `
+      <div class="row-item">
+        <div class="grow"><b>${CAT_MAP[b.cat]?.emoji || "🏪"} ${esc(b.name)}</b>
+          <div class="sub">${esc(b.cat)} · ${esc(b.ownerName || "-")} ${b.claimPhone ? "· 연결대기 " + esc(formatPhone(b.claimPhone)) : ""}</div></div>
+        <div class="row-actions">
+          <button class="btn sm ghost" data-view="${esc(b.id)}">보기</button>
+          <button class="btn sm ghost" data-edit="${esc(b.id)}">수정</button>
+          <button class="btn sm ghost" data-del="${esc(b.id)}" style="color:var(--danger)">삭제</button>
+        </div>
+      </div>`).join("") || '<div class="empty">없어요</div>'}</div>`;
+  const bq = $("#bq", body);
+  bq.oninput = () => { f.q = bq.value; biz(body); const n = $("#bq", body); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+  $("#bshow", body).onchange = (e) => { f.show = e.target.value; biz(body); };
+  $("#badd", body).onclick = () => openBizForm();
+  $("#blist", body).onclick = async (e) => {
+    const v = e.target.closest("[data-view]"), ed = e.target.closest("[data-edit]"), d = e.target.closest("[data-del]");
+    if (v) go("biz/" + v.dataset.view);
+    if (ed) openBizForm(S.biz.find((b) => b.id === ed.dataset.edit));
+    if (d) {
+      const b = S.biz.find((x) => x.id === d.dataset.del);
+      if (await confirmBox(`'${b.name}'을(를) 삭제할까요?`, { ok: "삭제", danger: true })) {
+        try { await deleteBiz(b); toast("삭제했어요"); } catch { toast("삭제하지 못했어요"); }
+      }
+    }
+  };
+}
+
+// ── 챗봇 답변 ──────────────────────────
+function chat(body) {
+  const open = S.chatQs.filter((q) => q.status === "open").sort((a, b) => (b.times || 0) - (a.times || 0));
+  const done = S.chatQs.filter((q) => q.status === "answered").sort((a, b) => String(b.answeredAt).localeCompare(String(a.answeredAt))).slice(0, 20);
+  body.innerHTML = `
+    <p class="hint">AI 도우미가 답하지 못해 회원이 "확인 요청"한 질문이에요. 답변하면 질문한 회원 앱에 🔔 알림이 떠요.</p>
+    <div class="stack">${open.map((q) => `
+      <div class="card pad">
+        <b>Q. ${esc(q.q)}</b> <span class="muted small">(${q.times || 1}명)</span>
+        <textarea class="textarea" data-ans="${esc(q.id)}" style="min-height:80px;margin-top:8px" placeholder="답변 입력"></textarea>
+        <label class="check"><input type="checkbox" data-faq="${esc(q.id)}" checked> 같은 질문에 자동으로 이 답변 사용</label>
+        <div class="btn-row"><button class="btn sm ghost" data-skip="${esc(q.id)}">무시</button><button class="btn sm primary" data-send="${esc(q.id)}">답변 보내기</button></div>
+      </div>`).join("") || '<div class="empty">대기 중인 질문이 없어요</div>'}</div>
+    ${done.length ? `<h2 class="h2">최근 답변</h2><div class="card">${done.map((q) => `<div class="row-item"><div class="grow"><b>${esc(q.q)}</b><div class="sub">${esc(q.answer)}</div></div></div>`).join("")}</div>` : ""}`;
+  body.onclick = async (e) => {
+    const s = e.target.closest("[data-send]"), k = e.target.closest("[data-skip]");
+    if (s) {
+      const q = S.chatQs.find((x) => x.id === s.dataset.send);
+      const a = body.querySelector(`[data-ans="${s.dataset.send}"]`).value.trim();
+      if (!a) return toast("답변을 입력해 주세요");
+      try { await answerChatQ(q, a, body.querySelector(`[data-faq="${s.dataset.send}"]`).checked); toast("답변했어요"); chat(body); }
+      catch { toast("저장하지 못했어요"); }
+    }
+    if (k) { await dismissChatQ(S.chatQs.find((x) => x.id === k.dataset.skip)).catch(() => {}); chat(body); }
+  };
+}
+
+// ── CSV 미리 등록 ──────────────────────
+function parseCSV(text) {
+  const rows = []; let row = [], cur = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; continue; }
+    if (c === '"') q = true;
+    else if (c === ",") { row.push(cur); cur = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cur); rows.push(row); row = []; cur = ""; }
+    else cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows.map((r) => r.map((x) => x.trim())).filter((r) => r.some(Boolean));
+}
+
+function upload(body) {
+  body.innerHTML = `
+    <div class="card pad">
+      <p style="margin-top:0"><b>엑셀(CSV)로 사업체 미리 등록</b></p>
+      <p class="small muted">열 순서: <code>이름, 휴대폰, 교회, 직분, 업종, 업체명, 주소, 소개, 홈페이지, 매장전화</code><br>
+      첫 줄(제목 행)은 건너뜁니다. 회원 계정은 만들지 않아요(비밀번호 보안). 해당 휴대폰 번호로 가입한 회원은 자기 사업체로 연결할 수 있어요. 이미 가입한 회원의 번호면 바로 연결돼요.</p>
+      <label class="btn soft block" for="csvIn">CSV 파일 선택</label><input type="file" id="csvIn" accept=".csv,text/csv" hidden>
+      <label class="check"><input type="checkbox" id="skip2"> 앞의 2줄 건너뛰기 (v1 양식)</label>
+    </div>
+    <div id="csvOut"></div>`;
+  $("#csvIn", body).onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    let text = await f.text();
+    if (text.includes("\uFFFD")) { const buf = await f.arrayBuffer(); text = new TextDecoder("euc-kr").decode(buf); }
+    const rows = parseCSV(text).slice($("#skip2", body).checked ? 2 : 1);
+    const catKeys = CATS.map((c) => c.key);
+    csvRows = rows.map((r) => {
+      const [ownerName, mobile, church, role, cat, name, addr, desc, web, bizPhone] = r;
+      const row = { ownerName, mobile, church, role, cat: catKeys.includes(cat) ? cat : "기타", name, addr, desc, web, bizPhone };
+      row.status = !name ? "업체명 없음" : mobile && !isMobile(mobile) ? "휴대폰 형식 오류" : S.biz.some((b) => b.name === name && digits(b.mobile) === digits(mobile)) ? "이미 있음" : "OK";
+      return row;
+    });
+    const ok = csvRows.filter((r) => r.status === "OK");
+    $("#csvOut", body).innerHTML = `
+      <p class="count">${csvRows.length}행 중 등록 가능 ${ok.length}건</p>
+      <div class="table-wrap card"><table class="preview"><tr><th>상태</th><th>업체명</th><th>업종</th><th>대표</th><th>휴대폰</th><th>주소</th></tr>
+      ${csvRows.slice(0, 200).map((r) => `<tr><td>${r.status === "OK" ? "✓" : esc(r.status)}</td><td>${esc(r.name)}</td><td>${esc(r.cat)}</td><td>${esc(r.ownerName)}</td><td>${esc(formatPhone(r.mobile))}</td><td>${esc(r.addr)}</td></tr>`).join("")}</table></div>
+      <button class="btn primary block" id="csvGo" style="margin-top:10px" ${ok.length ? "" : "disabled"}>${ok.length}건 등록</button>`;
+    $("#csvGo", body).onclick = async (ev) => {
+      ev.target.disabled = true;
+      try { const n = await importBizRows(ok); toast(`${n}건 등록했어요`); csvRows = []; upload(body); }
+      catch (er) { console.error(er); toast("등록하지 못했어요"); ev.target.disabled = false; }
+    };
+  };
+}
+
+// ── 백업 ───────────────────────────────
+function backup(body) {
+  body.innerHTML = `
+    <div class="card pad">
+      <p style="margin-top:0"><b>전체 데이터 백업 (JSON)</b></p>
+      <p class="small muted">회원·사업체·구인구직·공지·챗봇 답변을 내려받아요. 사진·첨부파일은 용량 때문에 제외돼요.<br>
+      ⚠️ 회원 전화번호가 들어 있으니 안전한 곳에 보관하고 공유하지 마세요. 비밀번호는 포함되지 않아요.</p>
+      <button class="btn primary block" id="bk">백업 파일 받기</button>
+    </div>`;
+  $("#bk", body).onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      const data = await exportAll();
+      const d = new Date(), p = (n) => String(n).padStart(2, "0");
+      downloadText(`biznet_backup_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.json`, JSON.stringify(data, null, 1));
+    } catch { toast("백업하지 못했어요"); }
+    e.target.disabled = false;
+  };
+}

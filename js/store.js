@@ -1,0 +1,223 @@
+// 앱 상태와 Firestore 읽기/쓰기. 문서 단위로 저장한다 (v1처럼 전체 덮어쓰기 하지 않음).
+import { auth, db, fs, C, col, ref } from "./fb.js";
+import { nowIso, digits } from "./util.js";
+import { JOB_DAYS } from "./config.js";
+
+export const S = {
+  authUser: null,     // Firebase Auth 사용자
+  member: null,       // biz_members/{uid}
+  isAdmin: false,
+  ready: false,
+  biz: [],
+  jobs: [],
+  notices: [],
+  members: [],        // 관리자만
+  notifs: [],         // 관리자만
+  chatQs: [],         // 관리자만
+};
+
+const listeners = new Set();
+export const onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+let emitQueued = false;
+export function emit() {
+  if (emitQueued) return;
+  emitQueued = true;
+  queueMicrotask(() => { emitQueued = false; listeners.forEach((fn) => fn(S)); });
+}
+
+let unsubs = [];
+function stopAll() { unsubs.forEach((u) => u()); unsubs = []; }
+
+const snapList = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+export async function loadSession(user) {
+  stopAll();
+  S.authUser = user;
+  S.member = null;
+  S.isAdmin = false;
+  S.biz = S.jobs = S.notices = S.members = S.notifs = S.chatQs = [];
+  if (!user) { S.ready = true; emit(); return; }
+
+  const [mSnap, aSnap] = await Promise.all([
+    fs.getDoc(ref(C.members, user.uid)),
+    fs.getDoc(ref(C.admins, user.uid)).catch(() => null),
+  ]);
+  S.member = mSnap.exists() ? { id: mSnap.id, ...mSnap.data() } : null;
+  S.isAdmin = !!aSnap?.exists();
+
+  unsubs.push(fs.onSnapshot(ref(C.members, user.uid), (s) => {
+    S.member = s.exists() ? { id: s.id, ...s.data() } : null; emit();
+  }));
+  if (S.member || S.isAdmin) subscribeContent();
+  if (S.isAdmin) subscribeAdmin();
+  S.ready = true;
+  emit();
+}
+
+function subscribeContent() {
+  const err = (e) => console.warn("구독 오류", e.code || e);
+  unsubs.push(fs.onSnapshot(col(C.biz), (s) => { S.biz = snapList(s); emit(); }, err));
+  unsubs.push(fs.onSnapshot(col(C.jobs), (s) => { S.jobs = snapList(s); emit(); }, err));
+  unsubs.push(fs.onSnapshot(col(C.notices), (s) => { S.notices = snapList(s); emit(); }, err));
+}
+
+function subscribeAdmin() {
+  const err = (e) => console.warn("관리자 구독 오류", e.code || e);
+  unsubs.push(fs.onSnapshot(col(C.members), (s) => { S.members = snapList(s); emit(); }, err));
+  unsubs.push(fs.onSnapshot(fs.query(col(C.notifs), fs.where("read", "==", false)),
+    (s) => { S.notifs = snapList(s); emit(); }, err));
+  unsubs.push(fs.onSnapshot(col(C.chatQ), (s) => { S.chatQs = snapList(s); emit(); }, err));
+}
+
+// ── 권한 ───────────────────────────────
+export const isMember = () => !!(S.member || S.isAdmin);
+export const isApproved = () => S.isAdmin || S.member?.approved === true;
+export const myUid = () => S.authUser?.uid;
+
+// ── 선택자 ─────────────────────────────
+export const linkedBiz = () => S.biz.filter((b) => b.ownerUid);
+export const myBiz = () => S.biz.filter((b) => b.ownerUid && b.ownerUid === myUid());
+export const bizById = (id) => S.biz.find((b) => b.id === id);
+export const jobExpired = (j) => j.expiresAt && new Date(j.expiresAt).getTime() < Date.now();
+export const activeJobs = () => S.jobs.filter((j) => !jobExpired(j));
+export const likes = () => S.member?.likes || [];
+
+// ── 미디어 (이미지·첨부) ────────────────
+const mediaCache = new Map();
+export async function getMedia(id) {
+  if (!id) return null;
+  if (mediaCache.has(id)) return mediaCache.get(id);
+  const p = fs.getDoc(ref(C.media, id)).then((s) => (s.exists() ? s.data() : null)).catch(() => null);
+  mediaCache.set(id, p);
+  return p;
+}
+export async function putMedia(dataUrl, meta = {}) {
+  const r = await fs.addDoc(col(C.media), { ownerUid: myUid(), data: dataUrl, ...meta, createdAt: nowIso() });
+  mediaCache.set(r.id, Promise.resolve({ data: dataUrl, ...meta }));
+  return r.id;
+}
+export async function deleteMedia(ids = []) {
+  await Promise.all(ids.map((id) => fs.deleteDoc(ref(C.media, id)).catch(() => {})));
+}
+
+// ── 회원 ───────────────────────────────
+export async function updateMyProfile(fields) {
+  await fs.updateDoc(ref(C.members, myUid()), { ...fields, updatedAt: nowIso() });
+}
+export async function toggleLike(bizId) {
+  const on = likes().includes(bizId);
+  await fs.updateDoc(ref(C.members, myUid()), {
+    likes: on ? fs.arrayRemove(bizId) : fs.arrayUnion(bizId), updatedAt: nowIso(),
+  });
+  return !on;
+}
+
+// ── 사업체 ─────────────────────────────
+export async function saveBiz(id, data) {
+  const m = S.member || {};
+  const base = { ...data, updatedAt: nowIso() };
+  if (id) {
+    await fs.updateDoc(ref(C.biz, id), base);
+    return id;
+  }
+  const r = await fs.addDoc(col(C.biz), {
+    ...base, ownerUid: myUid(), ownerName: m.name || "", ownerChurch: m.church || "",
+    ownerRole: m.role || "", createdAt: nowIso(),
+  });
+  return r.id;
+}
+export async function deleteBiz(b) {
+  await fs.deleteDoc(ref(C.biz, b.id));
+  deleteMedia(b.images || []);
+  // 이 사업체로 올린 구인글도 함께 정리
+  const related = S.jobs.filter((j) => j.bizId === b.id);
+  await Promise.all(related.map((j) => fs.deleteDoc(ref(C.jobs, j.id)).catch(() => {})));
+}
+
+// 가입 시 미리 등록된(관리자 업로드) 사업체를 내 계정에 연결
+export async function findClaimable() {
+  const phone = S.member?.phone;
+  if (!phone) return [];
+  const s = await fs.getDocs(fs.query(col(C.biz), fs.where("claimPhone", "==", phone), fs.where("ownerUid", "==", null)));
+  return snapList(s);
+}
+export async function claimBiz(list) {
+  const m = S.member;
+  for (const b of list) {
+    await fs.updateDoc(ref(C.biz, b.id), {
+      ownerUid: myUid(), ownerName: m.name, ownerChurch: m.church, ownerRole: m.role,
+      claimPhone: null, updatedAt: nowIso(),
+    });
+  }
+}
+
+// ── 구인구직 ───────────────────────────
+export async function saveJob(id, data) {
+  const m = S.member || {};
+  if (id) { await fs.updateDoc(ref(C.jobs, id), { ...data, updatedAt: nowIso() }); return id; }
+  const now = Date.now();
+  const r = await fs.addDoc(col(C.jobs), {
+    ...data, ownerUid: myUid(), authorName: m.name || "관리자", authorChurch: m.church || "",
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + JOB_DAYS * 86400000).toISOString(),
+  });
+  return r.id;
+}
+export const deleteJob = (id) => fs.deleteDoc(ref(C.jobs, id));
+
+// ── 공지 ───────────────────────────────
+export async function saveNotice(id, data) {
+  if (id) { await fs.updateDoc(ref(C.notices, id), { ...data, updatedAt: nowIso() }); return id; }
+  const r = await fs.addDoc(col(C.notices), { ...data, author: S.member?.name || "관리자", createdAt: nowIso() });
+  return r.id;
+}
+export async function deleteNotice(n) {
+  await fs.deleteDoc(ref(C.notices, n.id));
+  deleteMedia([...(n.images || []), ...(n.files || []).map((f) => f.id)]);
+}
+
+// ── 관리자 ─────────────────────────────
+export const setApproved = (uid, approved) =>
+  fs.updateDoc(ref(C.members, uid), { approved, updatedAt: nowIso() });
+export async function markNotifsRead() {
+  if (!S.notifs.length) return;
+  const b = fs.writeBatch(db);
+  S.notifs.forEach((n) => b.update(ref(C.notifs, n.id), { read: true }));
+  await b.commit().catch(() => {});
+}
+export async function answerChatQ(q, answer, saveAsFaq) {
+  await fs.updateDoc(ref(C.chatQ, q.id), { answer, status: "answered", answeredAt: nowIso() });
+  if (saveAsFaq) await fs.setDoc(ref(C.chatQA, q.id), { q: q.q, a: answer, createdAt: nowIso() });
+}
+export const dismissChatQ = (q) => fs.updateDoc(ref(C.chatQ, q.id), { status: "dismissed" });
+
+// CSV 업로드: 사업체를 "미연결" 상태로 미리 등록. 같은 휴대폰 번호로 가입하면 자동 연결 안내.
+export async function importBizRows(rows) {
+  let n = 0;
+  for (let i = 0; i < rows.length; i += 400) {
+    const b = fs.writeBatch(db);
+    rows.slice(i, i + 400).forEach((r) => {
+      const owner = S.members.find((m) => m.phone === digits(r.mobile));
+      b.set(fs.doc(col(C.biz)), {
+        name: r.name, cat: r.cat, addr: r.addr || "", desc: r.desc || "", web: r.web || "",
+        mobile: digits(r.mobile), mobilePublic: true, bizPhone: digits(r.bizPhone), kw: [], images: [],
+        ownerUid: owner ? owner.id : null,
+        ownerName: owner ? owner.name : r.ownerName || "",
+        ownerChurch: owner ? owner.church : r.church || "",
+        ownerRole: owner ? owner.role : r.role || "",
+        claimPhone: owner ? null : digits(r.mobile) || null,
+        createdAt: nowIso(), updatedAt: nowIso(),
+      });
+      n++;
+    });
+    await b.commit();
+  }
+  return n;
+}
+
+export async function exportAll() {
+  const names = [C.members, C.biz, C.jobs, C.notices, C.chatQA];
+  const out = { app: "biznet", version: 2, exportedAt: nowIso() };
+  for (const n of names) out[n] = snapList(await fs.getDocs(col(n)));
+  return out;
+}

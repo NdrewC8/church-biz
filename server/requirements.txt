@@ -1,0 +1,4 @@
+flask>=3.0
+gunicorn
+anthropic>=0.80
+firebase-admin>=6.5

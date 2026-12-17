@@ -1,0 +1,11 @@
+# 비밀값 · 개인정보가 들어가는 파일은 절대 올리지 않는다
+.env
+server/.env
+*service-account*.json
+*-firebase-adminsdk-*.json
+v1_backup_*.json
+biznet_backup_*.json
+node_modules/
+__pycache__/
+.firebase/
+*.log

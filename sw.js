@@ -1,37 +1,46 @@
-// 항상 네트워크 우선 → 캐시 없이 최신 파일 로드
-self.addEventListener('fetch', function(e){
-  // html, js 파일은 항상 네트워크에서 최신 버전 가져오기
-  var url = e.request.url;
-  if(url.includes('church_biz_app') || url.includes('sw.js')){
-    e.respondWith(
-      fetch(e.request).catch(function(){
-        return caches.match(e.request);
-      })
-    );
-    return;
-  }
-  // 이미지 등 정적 파일만 캐시 사용
-  e.respondWith(
-    caches.match(e.request).then(function(r){
-      return r || fetch(e.request).then(function(res){
-        return caches.open('belovedc-static').then(function(c){
-          c.put(e.request, res.clone());
-          return res;
-        });
-      });
-    })
+// Biz-net v2 서비스워커
+// - 앱 화면(HTML/JS/CSS): 네트워크 우선, 실패하면 캐시 (오프라인에서도 앱 틀은 열림)
+// - 이미지·아이콘: 캐시 우선
+// - Firebase·API 요청은 건드리지 않음 (회원 데이터는 기기에 캐시하지 않음)
+const VERSION = "v2.0.0";
+const SHELL = `biznet-shell-${VERSION}`;
+const STATIC = "biznet-static-v2";
+const SHELL_FILES = [
+  "./", "index.html", "css/app.css", "manifest.json", "icon-192.png", "icon-512.png", "비즈넷로고3.png",
+  "js/app.js", "js/config.js", "js/fb.js", "js/util.js", "js/store.js", "js/auth.js", "js/router.js", "js/chat.js",
+  "js/views/biz.js", "js/views/notices.js", "js/views/jobs.js", "js/views/my.js", "js/views/admin.js",
+];
+
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener("activate", (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL && k !== STATIC).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
-// 기존 캐시 전체 삭제
-self.addEventListener('activate', function(e){
-  e.waitUntil(
-    caches.keys().then(function(keys){
-      return Promise.all(
-        keys.filter(function(k){ return k !== 'belovedc-static'; })
-            .map(function(k){ return caches.delete(k); })
-      );
-    })
+self.addEventListener("fetch", (e) => {
+  const req = e.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+
+  if (/\.(png|jpe?g|webp|svg|ico)$/i.test(url.pathname)) {
+    e.respondWith(caches.match(req).then((r) => r || fetch(req).then((res) => {
+      if (res.ok) { const copy = res.clone(); caches.open(STATIC).then((c) => c.put(req, copy)); }
+      return res;
+    })));
+    return;
+  }
+
+  e.respondWith(
+    fetch(req).then((res) => {
+      if (res.ok) { const copy = res.clone(); caches.open(SHELL).then((c) => c.put(req, copy)); }
+      return res;
+    }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || (req.mode === "navigate" ? caches.match("index.html") : undefined)))
   );
-  return self.clients.claim();
 });

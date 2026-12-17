@@ -1,0 +1,307 @@
+// 업체 목록 · 상세 · 등록/수정
+import { S, linkedBiz, bizById, myUid, isApproved, likes, toggleLike, getMedia, putMedia, deleteMedia, saveBiz, deleteBiz, emit } from "../store.js";
+import { CATS, CAT_MAP, CHURCHES, SITE_URL } from "../config.js";
+import {
+  $, $$, esc, nl2br, safeUrl, safeImg, formatPhone, digits, telHref, isMobile, koSort, toast, openSheet, closeSheet,
+  confirmBox, resizeImage, shareLink, ICON,
+} from "../util.js";
+import { go } from "../router.js";
+
+const F = { q: "", cat: "", church: "", sort: "name", likedOnly: false };
+
+const catOf = (b) => CAT_MAP[b.cat] || CAT_MAP["기타"];
+const ownerLine = (b) =>
+  b.cat === "지교회" ? "" : [b.ownerChurch && `${b.ownerChurch}교회`, b.ownerName, b.ownerRole].filter(Boolean).join(" ");
+
+function matches(b) {
+  if (F.cat && b.cat !== F.cat) return false;
+  if (F.church && !(b.ownerChurch === F.church || (b.addr || "").includes(F.church))) return false;
+  if (F.likedOnly && !likes().includes(b.id)) return false;
+  if (F.q) {
+    const q = F.q.toLowerCase();
+    const blob = [b.name, b.ownerName, b.cat, b.addr, b.desc, b.ownerChurch, ...(b.kw || [])].join(" ").toLowerCase();
+    if (!q.split(/\s+/).every((t) => blob.includes(t))) return false;
+  }
+  return true;
+}
+
+export function bizCard(b) {
+  const c = catOf(b);
+  const liked = likes().includes(b.id);
+  const thumb = safeImg(b.thumb);
+  return `
+  <article class="card biz-card" data-biz="${esc(b.id)}" tabindex="0" role="button" aria-label="${esc(b.name)} 상세 보기">
+    <div class="biz-thumb" style="background:${c.color}1a">${thumb ? `<img src="${thumb}" alt="" loading="lazy">` : c.emoji}</div>
+    <div class="biz-main">
+      <div class="biz-name">${esc(b.name)} <span class="cat-badge" style="background:${c.color}">${esc(b.cat)}</span></div>
+      ${ownerLine(b) ? `<div class="biz-owner">${esc(ownerLine(b))}</div>` : ""}
+      ${b.addr ? `<div class="biz-addr">📍 ${esc(b.addr)}</div>` : ""}
+      ${b.desc ? `<div class="biz-desc">${esc(b.desc)}</div>` : ""}
+      ${(b.kw || []).length ? `<div class="tags">${b.kw.slice(0, 4).map((k) => `<span class="tag">#${esc(k)}</span>`).join("")}</div>` : ""}
+    </div>
+    <button class="like-btn${liked ? " on" : ""}" data-like="${esc(b.id)}" aria-label="찜하기" aria-pressed="${liked}">${ICON.heart}</button>
+  </article>`;
+}
+
+export function bindBizCards(root) {
+  root.addEventListener("click", async (e) => {
+    const lb = e.target.closest("[data-like]");
+    if (lb) {
+      e.stopPropagation();
+      try { const on = await toggleLike(lb.dataset.like); toast(on ? "찜 목록에 담았어요" : "찜을 해제했어요"); }
+      catch { toast("저장하지 못했어요"); }
+      return;
+    }
+    const card = e.target.closest("[data-biz]");
+    if (card) go("biz/" + card.dataset.biz);
+  });
+  root.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches("[data-biz]")) go("biz/" + e.target.dataset.biz);
+  });
+}
+
+// ── 목록 ───────────────────────────────
+export const ListView = {
+  mount(el) {
+    el.innerHTML = `
+      <h1 class="h1">성도 사업체 ${isApproved() ? `<button class="btn sm primary" id="addBiz">${ICON.plus} 등록</button>` : ""}</h1>
+      <div class="search">${ICON.search}<input class="input" id="q" type="search" placeholder="업체명, 성도명, 지역, 키워드" value="${esc(F.q)}" aria-label="검색"></div>
+      <div class="chips" id="cats" role="group" aria-label="업종">
+        <button class="chip" data-cat="" aria-pressed="${!F.cat}">전체</button>
+        ${CATS.map((c) => `<button class="chip" data-cat="${esc(c.key)}" aria-pressed="${F.cat === c.key}">${c.emoji} ${esc(c.key)}</button>`).join("")}
+      </div>
+      <div class="filter-row">
+        <select class="select" id="church" aria-label="지교회">
+          <option value="">전체 지교회</option>
+          ${CHURCHES.map((c) => `<option ${F.church === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+        </select>
+        <select class="select" id="sort" aria-label="정렬">
+          <option value="name" ${F.sort === "name" ? "selected" : ""}>이름순</option>
+          <option value="new" ${F.sort === "new" ? "selected" : ""}>최근 등록순</option>
+        </select>
+        <button class="chip" id="liked" aria-pressed="${F.likedOnly}">❤️ 찜</button>
+      </div>
+      <div class="count" id="count" aria-live="polite"></div>
+      <div class="biz-list" id="list"></div>`;
+    const rerender = () => this.update();
+    $("#q", el).addEventListener("input", (e) => { F.q = e.target.value.trim(); rerender(); });
+    $("#cats", el).addEventListener("click", (e) => {
+      const b = e.target.closest("[data-cat]"); if (!b) return;
+      F.cat = b.dataset.cat;
+      $$("[data-cat]", el).forEach((x) => x.setAttribute("aria-pressed", x.dataset.cat === F.cat));
+      rerender();
+    });
+    $("#church", el).onchange = (e) => { F.church = e.target.value; rerender(); };
+    $("#sort", el).onchange = (e) => { F.sort = e.target.value; rerender(); };
+    $("#liked", el).onclick = (e) => { F.likedOnly = !F.likedOnly; e.currentTarget.setAttribute("aria-pressed", F.likedOnly); rerender(); };
+    $("#addBiz", el)?.addEventListener("click", () => openBizForm());
+    bindBizCards($("#list", el));
+    this.el = el;
+    this.update();
+  },
+  update() {
+    const el = this.el; if (!el) return;
+    let list = linkedBiz().filter(matches);
+    list.sort(F.sort === "new" ? (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) : (a, b) => koSort(a.name, b.name));
+    $("#count", el).textContent = `${list.length}곳`;
+    $("#list", el).innerHTML = list.length
+      ? list.map(bizCard).join("")
+      : (S.biz.length || !S.ready ? `<div class="empty">조건에 맞는 사업체가 없어요</div>` : `<div class="skel"></div><div class="skel"></div>`);
+  },
+};
+
+// ── 상세 ───────────────────────────────
+function mapSheet(addr) {
+  const q = encodeURIComponent(addr);
+  openSheet(`
+    <div class="menu card">
+      <a href="https://map.naver.com/p/search/${q}" target="_blank" rel="noopener noreferrer">🟢 네이버 지도 <span>›</span></a>
+      <a href="https://map.kakao.com/link/search/${q}" target="_blank" rel="noopener noreferrer">🟡 카카오맵 <span>›</span></a>
+      <a href="tmap://search?name=${q}">🔵 티맵 <span>›</span></a>
+      <button data-copy>📋 주소 복사 <span>›</span></button>
+    </div>`, { title: "지도 앱 선택" }).querySelector("[data-copy]").onclick = async () => {
+      try { await navigator.clipboard.writeText(addr); toast("주소를 복사했어요"); } catch { window.prompt("주소", addr); }
+    };
+}
+
+export function openViewer(src) {
+  const v = document.createElement("div");
+  v.className = "viewer";
+  v.innerHTML = `<img src="${safeImg(src)}" alt="확대 이미지"><button class="icon-btn" aria-label="닫기">${ICON.close}</button>`;
+  document.body.appendChild(v);
+  history.pushState({ viewer: 1 }, "");
+  const close = () => { v.remove(); window.removeEventListener("popstate", close); };
+  window.addEventListener("popstate", close);
+  v.onclick = () => history.back();
+}
+
+export const DetailView = {
+  mount(el, id) {
+    this.el = el; this.id = id;
+    this.update();
+  },
+  update() {
+    const el = this.el;
+    const b = bizById(this.id);
+    if (!b) {
+      el.innerHTML = S.biz.length ? `<div class="empty">삭제되었거나 찾을 수 없는 사업체예요.<br><br><button class="btn ghost" data-back>목록으로</button></div>` : `<div class="skel"></div>`;
+      el.querySelector("[data-back]")?.addEventListener("click", () => go("list"));
+      return;
+    }
+    const c = catOf(b);
+    const mine = b.ownerUid === myUid();
+    const canEdit = mine || S.isAdmin;
+    const liked = likes().includes(b.id);
+    const web = safeUrl(b.web);
+    const showMobile = b.mobile && b.mobilePublic !== false;
+    el.innerHTML = `
+      <div class="detail-top">
+        <button class="icon-btn" data-back aria-label="뒤로">${ICON.back}</button>
+        <span class="sp"></span>
+        <button class="icon-btn" data-share aria-label="공유">${ICON.share}</button>
+        <button class="like-btn${liked ? " on" : ""}" data-like="${esc(b.id)}" aria-label="찜하기" aria-pressed="${liked}">${ICON.heart}</button>
+      </div>
+      <div class="gallery${(b.images || []).length === 1 ? " single" : ""}" id="gal" ${(b.images || []).length ? "" : "hidden"}></div>
+      <div class="card pad">
+        <div class="biz-name" style="font-size:1.3rem">${esc(b.name)} <span class="cat-badge" style="background:${c.color}">${c.emoji} ${esc(b.cat)}</span></div>
+        ${ownerLine(b) ? `<div class="biz-owner">${esc(ownerLine(b))}</div>` : ""}
+        <div class="call-row">
+          ${showMobile ? `<a class="btn call" href="${telHref(b.mobile)}">${ICON.phone} 휴대폰</a>` : ""}
+          ${b.bizPhone ? `<a class="btn call2" href="${telHref(b.bizPhone)}">${ICON.phone} 매장 전화</a>` : ""}
+        </div>
+        <dl class="info-rows">
+          ${showMobile ? `<div class="info-row"><dt>휴대폰</dt><dd>${esc(formatPhone(b.mobile))}</dd></div>` : ""}
+          ${b.bizPhone ? `<div class="info-row"><dt>일반전화</dt><dd>${esc(formatPhone(b.bizPhone))}</dd></div>` : ""}
+          ${b.addr ? `<div class="info-row"><dt>주소</dt><dd><button class="link-btn" data-map style="text-align:left">${esc(b.addr)} ›</button></dd></div>` : ""}
+          ${b.regNo ? `<div class="info-row"><dt>사업자번호</dt><dd>${esc(b.regNo)}</dd></div>` : ""}
+          ${web ? `<div class="info-row"><dt>홈페이지</dt><dd><a href="${esc(web)}" target="_blank" rel="noopener noreferrer">${esc(b.web)}</a></dd></div>` : ""}
+          ${(b.kw || []).length ? `<div class="info-row"><dt>키워드</dt><dd><div class="tags" style="margin:0">${b.kw.map((k) => `<span class="tag">#${esc(k)}</span>`).join("")}</div></dd></div>` : ""}
+        </dl>
+        ${b.desc ? `<h2 class="h2">소개</h2><p style="margin:0">${nl2br(b.desc)}</p>` : ""}
+      </div>
+      ${canEdit ? `<div class="btn-row"><button class="btn ghost" data-edit>수정</button><button class="btn ghost" data-del style="color:var(--danger)">삭제</button></div>` : ""}
+    `;
+    el.querySelector("[data-back]").onclick = () => (history.length > 1 ? history.back() : go("list"));
+    el.querySelector("[data-share]").onclick = () =>
+      shareLink({ title: b.name, text: `사랑하는교회 Biz-net · ${b.name}`, url: `${SITE_URL}#biz/${b.id}` });
+    el.querySelector("[data-like]").onclick = async () => { try { await toggleLike(b.id); } catch { toast("저장하지 못했어요"); } };
+    el.querySelector("[data-map]")?.addEventListener("click", () => mapSheet(b.addr));
+    el.querySelector("[data-edit]")?.addEventListener("click", () => openBizForm(b));
+    el.querySelector("[data-del]")?.addEventListener("click", async () => {
+      if (!(await confirmBox(`'${b.name}'을(를) 삭제할까요?\n이 사업체로 올린 구인 글도 함께 삭제돼요.`, { ok: "삭제", danger: true }))) return;
+      try { await deleteBiz(b); toast("삭제했어요"); go("list"); } catch { toast("삭제하지 못했어요"); }
+    });
+    const gal = el.querySelector("#gal");
+    (b.images || []).forEach(async (mid) => {
+      const m = await getMedia(mid);
+      const src = safeImg(m?.data);
+      if (!src || !gal.isConnected) return;
+      const img = document.createElement("img");
+      img.src = src; img.alt = `${b.name} 사진`; img.loading = "lazy";
+      img.onclick = () => openViewer(src);
+      gal.appendChild(img);
+    });
+  },
+};
+
+// ── 등록/수정 폼 ───────────────────────
+export function openBizForm(b = null) {
+  if (!b && !isApproved()) return toast("운영자 승인 후 등록할 수 있어요");
+  const m = S.member || {};
+  const photos = []; // {id?, data}
+  const bd = openSheet(`
+    <form id="bizForm" novalidate>
+      <div class="field"><label class="label" for="bName">업체명<span class="req">필수</span></label>
+        <input class="input" id="bName" maxlength="60" value="${esc(b?.name)}" required></div>
+      <div class="field"><label class="label" for="bCat">업종<span class="req">필수</span></label>
+        <select class="select" id="bCat" required><option value="">선택해 주세요</option>
+          ${CATS.map((c) => `<option value="${esc(c.key)}" ${b?.cat === c.key ? "selected" : ""}>${c.emoji} ${esc(c.key)}</option>`).join("")}
+        </select></div>
+      <div class="field"><label class="label" for="bMobile">휴대폰<span class="opt">선택</span></label>
+        <input class="input" id="bMobile" inputmode="tel" value="${esc(formatPhone(b ? b.mobile : m.phone))}">
+        <label class="check"><input type="checkbox" id="bMobilePublic" ${b?.mobilePublic === false ? "" : "checked"}> 회원에게 휴대폰 번호 공개</label></div>
+      <div class="field"><label class="label" for="bPhone">매장 전화<span class="opt">선택</span></label>
+        <input class="input" id="bPhone" inputmode="tel" value="${esc(formatPhone(b?.bizPhone))}"></div>
+      <div class="field"><label class="label" for="bAddr">주소<span class="opt">선택</span></label>
+        <input class="input" id="bAddr" maxlength="200" value="${esc(b?.addr)}"></div>
+      <div class="field"><label class="label" for="bDesc">소개<span class="opt">선택</span></label>
+        <textarea class="textarea" id="bDesc" maxlength="2000">${esc(b?.desc)}</textarea></div>
+      <div class="field"><label class="label" for="bKw">키워드<span class="opt">쉼표로 구분, 최대 10개</span></label>
+        <input class="input" id="bKw" value="${esc((b?.kw || []).join(", "))}" placeholder="예: 인테리어, 도배, 리모델링"></div>
+      <div class="field"><label class="label" for="bWeb">홈페이지·SNS<span class="opt">선택</span></label>
+        <input class="input" id="bWeb" inputmode="url" maxlength="300" value="${esc(b?.web)}"></div>
+      <div class="field"><label class="label" for="bReg">사업자번호<span class="opt">선택</span></label>
+        <input class="input" id="bReg" maxlength="20" value="${esc(b?.regNo)}"></div>
+      <div class="field"><span class="label">사진<span class="opt">최대 5장, 자동으로 줄여서 저장</span></span>
+        <div class="photo-grid" id="photos"></div>
+        <input type="file" id="photoIn" accept="image/*" multiple hidden></div>
+      <p class="err" id="bErr" role="alert"></p>
+      <button class="btn primary block" type="submit" id="bSave">${b ? "수정 완료" : "등록하기"}</button>
+    </form>`, { title: b ? "사업체 수정" : "사업체 등록" });
+
+  const grid = $("#photos", bd);
+  const drawPhotos = () => {
+    grid.innerHTML = photos.map((p, i) => `<div class="ph"><img src="${safeImg(p.data)}" alt=""><button type="button" data-rm="${i}" aria-label="사진 삭제">✕</button></div>`).join("")
+      + (photos.length < 5 ? `<label class="photo-add" for="photoIn">${ICON.plus}</label>` : "");
+  };
+  (b?.images || []).forEach(async (id) => { const md = await getMedia(id); if (md?.data) { photos.push({ id, data: md.data }); drawPhotos(); } });
+  drawPhotos();
+  grid.onclick = (e) => { const r = e.target.closest("[data-rm]"); if (r) { photos.splice(+r.dataset.rm, 1); drawPhotos(); } };
+  $("#photoIn", bd).onchange = async (e) => {
+    for (const f of [...e.target.files].slice(0, 5 - photos.length)) {
+      try { photos.push({ data: await resizeImage(f) }); } catch (err) { toast(err.message); }
+    }
+    e.target.value = ""; drawPhotos();
+  };
+  ["#bMobile", "#bPhone"].forEach((s) => $(s, bd).addEventListener("input", (e) => (e.target.value = formatPhone(e.target.value))));
+
+  $("#bizForm", bd).onsubmit = async (e) => {
+    e.preventDefault();
+    const err = $("#bErr", bd);
+    const v = (s) => $(s, bd).value.trim();
+    const data = {
+      name: v("#bName"), cat: v("#bCat"), mobile: digits(v("#bMobile")), mobilePublic: $("#bMobilePublic", bd).checked,
+      bizPhone: digits(v("#bPhone")), addr: v("#bAddr"), desc: v("#bDesc"), web: v("#bWeb"), regNo: v("#bReg"),
+      kw: v("#bKw").split(",").map((x) => x.trim().replace(/^#/, "")).filter(Boolean).slice(0, 10),
+    };
+    if (!data.name || !data.cat) return (err.textContent = "업체명과 업종은 필수예요");
+    if (data.mobile && !isMobile(data.mobile)) return (err.textContent = "휴대폰 번호를 확인해 주세요");
+    if (data.web && !safeUrl(data.web)) return (err.textContent = "홈페이지 주소를 확인해 주세요");
+    const btn = $("#bSave", bd); btn.disabled = true; err.textContent = "";
+    try {
+      const keepIds = photos.filter((p) => p.id).map((p) => p.id);
+      const newIds = [];
+      for (const p of photos.filter((p) => !p.id)) newIds.push(await putMedia(p.data, { kind: "biz" }));
+      const removed = (b?.images || []).filter((id) => !keepIds.includes(id));
+      data.images = [...keepIds, ...newIds];
+      data.thumb = photos[0] ? await makeThumb(photos[0].data) : "";
+      const id = await saveBiz(b?.id, data);
+      deleteMedia(removed);
+      closeSheet();
+      toast(b ? "수정했어요" : "등록했어요");
+      if (!b) setTimeout(() => go("biz/" + id), 250);
+      emit();
+    } catch (ex) {
+      console.error(ex);
+      err.textContent = ex.code === "permission-denied" ? "저장 권한이 없어요 (승인 여부를 확인해 주세요)" : "저장하지 못했어요. 다시 시도해 주세요";
+      btn.disabled = false;
+    }
+  };
+}
+
+// 목록용 작은 썸네일 (사업체 문서 안에 저장, 약 10KB)
+function makeThumb(dataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = 160, c = document.createElement("canvas");
+      c.width = c.height = s;
+      const r = Math.max(s / img.width, s / img.height);
+      const w = img.width * r, h = img.height * r;
+      c.getContext("2d").drawImage(img, (s - w) / 2, (s - h) / 2, w, h);
+      resolve(c.toDataURL("image/jpeg", 0.7));
+    };
+    img.onerror = () => resolve("");
+    img.src = dataUrl;
+  });
+}

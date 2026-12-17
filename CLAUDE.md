@@ -1,0 +1,94 @@
+# 사랑하는교회 Biz-net v2 — Claude Code 작업 가이드
+
+성도 비즈니스 네트워크 PWA. 2026-12 v2 리빌딩 기준 문서. 작업 전 실제 코드를 먼저 확인할 것.
+v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차는 `MIGRATION.md`.
+
+## 기본 정보
+- 운영 URL: https://beloved-biz.kr (GitHub Pages, repo: NdrewC8/church-biz)
+- 스택: 빌드 없는 HTML + ES 모듈 JS + Firebase 모듈 SDK v10.12.0(CDN) + Firestore + Firebase Auth
+- 같은 Firebase 프로젝트(church-biz)를 매매주(everydaywjesus.com, `ewj_*`)도 사용
+  → **Firestore 규칙은 프로젝트에 하나뿐.** `firestore.rules` 에 매매주 규칙도 함께 들어 있다.
+    매매주 저장소의 firestore.rules 로 배포하면 Biz-net 규칙이 사라지므로 두 파일을 같게 유지할 것.
+- 서버 API(챗봇·텔레그램·관리자 기능): `server/` → ssbi 서버 `https://ssbi.kr/biznet/` (포트 5783, 매매주 mmj_chat 과 같은 서버)
+
+## 파일 구조
+| 경로 | 역할 |
+|------|------|
+| index.html | 앱 껍데기(헤더·탭바·CSP) |
+| css/app.css | 디자인 토큰(핑크 #C8185A, 라이트/다크, 큰 글씨 `html.fs-lg`) |
+| js/config.js | Firebase 웹 설정, API 주소, 교회 36곳, 직분, 업종 14개, 약관 문구 |
+| js/fb.js | Firebase 초기화, 컬렉션 이름(`C`). localhost `?emu=1` 이면 에뮬레이터 연결 |
+| js/store.js | 상태 `S`, 실시간 구독, 문서 단위 CRUD |
+| js/auth.js | 로그인/가입/비밀번호/탈퇴, 서버 API 호출(`api()`) |
+| js/router.js | 해시 라우터 `#notice #list #jobs #my #admin #biz/<id>` (v1 `#biz=<id>` 호환) |
+| js/app.js | 탭바, 화면 전환, 스와이프, 설치, 공유, 글자 크기, SW 등록 |
+| js/chat.js | AI 안내 도우미 위젯(확인 요청 티켓, 60초마다 답변 확인) |
+| js/views/*.js | biz(목록·상세·등록) / notices / jobs / my / admin |
+| sw.js | 앱 껍데기 네트워크 우선 + 이미지 캐시 우선. Firebase·API 응답은 캐시하지 않음 |
+| church_biz_app.html | v1 주소 → `./` 로 넘기는 리다이렉트 (설치된 v1 PWA 대비, 지우지 말 것) |
+| firestore.rules | 전체 규칙 (Biz-net v2 + v1 전환기간 + 매매주) |
+| server/ | biznet_api.py(Flask), notify.py(텔레그램), systemd·nginx 설정, .env.example |
+| tools/migrate_v1_to_v2.py | v1 → v2 데이터 이전 (기본 미리보기, `--apply` 로 실행) |
+
+## 로그인·보안 구조
+- 화면은 "휴대폰 번호 + 비밀번호". 내부적으로 Firebase Auth 이메일 계정 `{숫자번호}@member.beloved-biz.kr`.
+  → 비밀번호는 Firebase 가 해시로 보관. 앱·DB 어디에도 평문 없음. 운영자도 볼 수 없음(초기화만 가능).
+- 비밀번호 규칙: 8자 이상, 영문+숫자. v1에서 옮긴 약한 비밀번호는 `mustChangePw:true` → 로그인 시 변경 강제.
+- v1의 6자 미만 비밀번호(Firebase 최소 길이 미만)는 `v1-legacy:` 접두어를 붙여 계정을 만들었고, js/auth.js 가 로그인·재인증 실패 시 접두어를 붙여 한 번 더 시도한다.
+  이전 스크립트의 `LEGACY_PREFIX` 와 auth.js 의 값은 반드시 같아야 함. 이전 회원이 모두 비번을 바꾼 뒤엔 이 재시도 코드를 지워도 된다.
+- 관리자 = `biz_admins/{uid}` 문서 존재. 콘솔 또는 이전 스크립트로만 생성(클라이언트 쓰기 불가).
+  (v1의 "전화번호 하드코딩 비교"는 프로필 번호만 바꾸면 관리자가 되는 구멍이 있었음)
+- 화면에 넣는 모든 사용자 입력은 `esc()` 를 거친다. 링크는 `safeUrl()`, 이미지는 `safeImg()`(data:image 만).
+- CSP: index.html `<meta>`. 스크립트는 self + gstatic 만. 새 외부 도메인 쓰면 CSP 에 추가해야 동작함.
+- Firestore 오프라인 영구 캐시는 일부러 안 씀(공용 기기에 연락처 남지 않게).
+
+## Firestore 구조 (문서 단위, 규칙으로 접근 제어)
+| 컬렉션 | 내용 | 읽기 | 쓰기 |
+|---|---|---|---|
+| biz_members/{uid} | name, phone(숫자), church, role, no, approved, likes[], consent{}, mustChangePw | 본인·관리자 | 본인(승인·번호 제외)·관리자 |
+| biz_admins/{uid} | 관리자 표시 | 본인 | 없음(콘솔) |
+| biz_businesses/{id} | name, cat, ownerUid, ownerName/Church/Role, mobile, mobilePublic, bizPhone, addr, desc, web, regNo, kw[], images[mediaId], thumb, claimPhone | 회원 | 승인회원(본인 것)·관리자 |
+| biz_jobs/{id} | kind(hire/seek), title, duty, qual, pref, cond, type, salary, location, deadline, bizId, ownerUid, expiresAt | 회원 | 승인회원·관리자. hire 는 본인 사업체만 |
+| biz_notices/{id} | title, content, pinned, images[], files[{id,name,size,type}], link{label,url} | 회원 | 관리자 |
+| biz_media/{id} | data(data URL, <1MB), ownerUid, kind | 회원 | 승인회원 생성, 본인·관리자 삭제 |
+| biz_notifications | 신규 가입 알림 (전화번호 없음) | 관리자 | 가입자 본인 생성 |
+| biz_chat_questions / biz_chat_qa | 챗봇 확인요청 질문 / 운영자 답변(FAQ) | 관리자 | 서버 / 관리자 |
+| data/*, notifications | **v1 데이터 (전환 기간만 열려 있음)** | | |
+
+- 사업체 연결: 관리자 CSV 업로드나 v1 이전으로 생긴 "미연결" 업체(`ownerUid:null, claimPhone`)는
+  같은 번호로 가입한 회원이 마이페이지에서 연결 (규칙이 번호 일치를 확인).
+- 사업체 삭제 시 사진(biz_media)과 그 업체 구인글도 함께 삭제 (`store.deleteBiz`).
+- 구인구직 게시 기간 10일(`expiresAt`). 만료 글은 화면에서 숨기고, 관리자 > 통계에서 일괄 정리.
+
+## 업종 대분류 (14개, js/config.js `CATS`)
+식음료 / 쇼핑/유통 / 의료/건강 / 교육 / 생활/서비스 / 자동차/운수 / 건설/시설 / 비즈니스 / IT/정보통신 / 농수산 / 여가/숙박 / 휴양관 / 지교회 / 기타
+- 표기는 슬래시(`/`). 휴양관은 독립 업종(v1은 로드 때마다 여가/숙박으로 바뀌던 버그가 있었음).
+- v1 세부업종 → 대분류 변환표는 tools/migrate_v1_to_v2.py `CAT_MIGRATE` 에만 있음(앱에는 없음).
+
+## 브랜드
+- 메인 `#C8185A`(`--p`), 연핑크 `#fce8f0`(`--pl`), 강조 `#E8194B`(`--ac`). 다크 모드는 `prefers-color-scheme` 자동.
+
+## 배포 / 캐시
+1. 수정 후 `sw.js` 의 `VERSION` 과 index.html 의 `?v=` 를 올린다(같은 값 권장).
+   SW 가 앱 파일을 네트워크 우선으로 받으므로 대부분 바로 반영되지만, 버전을 올려야 옛 캐시가 정리됨.
+2. 새 JS 파일을 추가하면 `sw.js` 의 `SHELL_FILES` 에도 추가(오프라인 실행용).
+3. 규칙 변경: `firebase deploy --only firestore:rules` (이 저장소 루트에서. 매매주 규칙 포함 여부 확인!)
+4. 서버 변경: server/ 파일을 ssbi 서버 `/root/biznet_api/` 에 올리고 `systemctl restart biznet-api`.
+5. 흐름: 브랜치에서 작업 → 에뮬레이터 테스트 → main 머지 → beloved-biz.kr 반영.
+
+## 로컬 테스트 (운영 데이터 안 건드림)
+- `firebase emulators:start --only firestore,auth --project church-biz` + `python3 -m http.server 8000`
+  → http://127.0.0.1:8000/?emu=1
+- 관리자 만들기(에뮬레이터): Firestore 에뮬레이터 REST 에 `Authorization: Bearer owner` 로 `biz_admins/{uid}` 생성.
+- 규칙 테스트: @firebase/rules-unit-testing 으로 회원/승인/관리자/비회원 케이스 확인(2026-12 기준 42개 통과).
+
+## 남은 일 / 주의
+- v1 → v2 전환 절차(규칙 배포 → 이전 스크립트 → main 머지 → v1 data 잠금 → 평문 비번 삭제)는 MIGRATION.md.
+- 매매주 저장소 firestore.rules 를 이 파일과 같게 맞춰야 함(안 그러면 매매주 배포 시 Biz-net 규칙이 지워짐).
+- 사용안내 pptx / 메뉴얼 docx(저장소 밖)는 v2 화면 기준으로 갱신 필요.
+- 개인정보 처리 안내 문구(js/config.js `TERMS.privacy`)는 국외 이전(Google·Anthropic) 항목을 포함. 법률 검토 권장.
+
+## 작업 스타일 (사용자 선호)
+- 답변은 간결하게, 한국어
+- 코드 수정 후 무엇을 왜 바꿨는지 짧게 요약
+- 배포/서버 안내는 ①②③ 단계별 + 단계마다 bash 블록

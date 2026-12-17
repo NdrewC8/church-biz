@@ -1,0 +1,12 @@
+[Unit]
+Description=Biz-net v2 API (챗봇·알림·관리자)
+After=network.target
+
+[Service]
+WorkingDirectory=/root/biznet_api
+EnvironmentFile=/root/biznet_api/.env
+ExecStart=/root/biznet_api/venv/bin/gunicorn -w2 --timeout 90 -b127.0.0.1:5783 biznet_api:app
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

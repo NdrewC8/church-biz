@@ -2,16 +2,51 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="refresh" content="0; url=church_biz_app.html">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>사랑하는교회 Biz-net</title>
-  <style>
-    body { margin:0; background:#C8185A; display:flex; align-items:center; justify-content:center; height:100vh; }
-    p { color:#fff; font-family:sans-serif; font-size:16px; }
-  </style>
+  <meta name="description" content="사랑하는교회 성도 비즈니스 네트워크">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://ssbi.kr http://127.0.0.1:9099 http://127.0.0.1:8080; frame-src https://church-biz.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self'; manifest-src 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#C8185A">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Biz-net">
+  <meta property="og:title" content="사랑하는교회 Biz-net">
+  <meta property="og:description" content="사랑하는교회 성도 비즈니스 네트워크">
+  <meta property="og:image" content="https://beloved-biz.kr/icon-512.png">
+  <meta property="og:url" content="https://beloved-biz.kr/">
+  <meta property="og:type" content="website">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="css/app.css?v=2.0.0">
 </head>
 <body>
-  <p>잠시만 기다려주세요...</p>
-  <script>window.location.replace('church_biz_app.html');</script>
+  <a class="skip" href="#view">본문으로 건너뛰기</a>
+
+  <header class="top">
+    <button class="brand" id="installBtn" aria-label="앱 설치">
+      <img src="비즈넷로고3.png" alt="" width="40" height="40">
+      <span class="brand-txt"><b>사랑하는교회</b><small>성도 비즈니스 네트워크</small></span>
+    </button>
+    <div class="top-actions">
+      <button class="icon-btn" id="fontBtn" aria-label="글자 크게" aria-pressed="false"></button>
+      <button class="icon-btn" id="shareBtn" aria-label="공유하기"></button>
+    </div>
+  </header>
+
+  <main id="view" tabindex="-1">
+    <div class="boot"><div class="spinner" aria-hidden="true"></div><p>불러오는 중…</p></div>
+  </main>
+
+  <nav class="tabbar" id="tabbar" aria-label="메뉴"></nav>
+
+  <button class="chat-fab" id="chatFab" aria-label="AI 안내 도우미 열기" hidden>
+    <span class="chat-fab-ic"></span><span class="chat-dot" hidden></span>
+  </button>
+
+  <noscript><p class="noscript">이 앱은 자바스크립트가 필요합니다.</p></noscript>
+  <script type="module" src="js/app.js?v=2.0.0"></script>
 </body>
 </html>
