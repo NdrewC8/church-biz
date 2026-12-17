@@ -4,7 +4,7 @@ import { isMember } from "./store.js";
 import { $, esc, toast, openSheet, ICON } from "./util.js";
 
 const TKEY = "biz_tickets";
-const QUICK = ["카페 하는 성도 업체 있어요?", "인테리어 업체 추천해 주세요", "최근 공지 알려주세요", "구인 공고 있어요?"];
+const QUICK = ["카페 하는 성도 업체 있어요?", "인테리어 업체 추천해 주세요", "구인 공고 있어요?"];
 const log = []; // {who, text, followup?, q?}
 let pollTimer;
 
