@@ -174,45 +174,84 @@ def tokens(text):
     return [t for t in re.findall(r"[가-힣A-Za-z0-9]{2,}", text or "")]
 
 
+def grams(text):
+    """한글은 조사가 붙어도('법인컨설팅하는') 맞도록 두 글자 조각으로 비교한다"""
+    out = set()
+    for t in tokens(text):
+        t = t.lower()
+        out.update(t[i:i + 2] for i in range(len(t) - 1))
+    return out
+
+
+# 거의 모든 질문에 들어가 점수를 흐리는 조각
+STOP_GRAMS = {"업체", "성도", "있나", "나요", "있어", "어요", "주세", "세요", "추천", "천해", "해주", "알려", "려주",
+              "하는", "있는", "는성", "도가", "가있", "누구", "어디", "좀알", "공고"}
+
+
 def score(text, qt):
+    """qt: grams(질문). 질문 조각 중 자료에 들어 있는 개수"""
     text = (text or "").lower()
-    return sum(1 for t in qt if t.lower() in text)
+    return sum(1 for g in qt if g in text)
+
+
+ALL_BIZ_MAX = 40   # 보이는 업체가 이 수 이하면 점수와 상관없이 모두 보낸다(지금처럼 적을 때 놓치지 않게)
+ALL_JOB_MAX = 20   # 구인구직은 최근 60개 안에서 고른다
+
+
+def job_active(j):
+    t = j.get("expiresAt")
+    if not t:
+        return True
+    try:
+        return datetime.fromisoformat(str(t).replace("Z", "+00:00")) > datetime.now(timezone.utc)
+    except ValueError:
+        return True
 
 
 def build_context(q):
-    """질문과 겹치는 단어가 많은 자료만 골라 보낸다. 전화번호·소유자 정보는 넣지 않는다."""
-    qt = tokens(q)
+    """질문과 겹치는 자료를 골라 보낸다. 전화번호·소유자 이름은 넣지 않는다(교회·직분도 업체 소개용 교회만)."""
+    qt = grams(q) - STOP_GRAMS
     out = []
-    biz = []
-    for b in coll("biz_businesses"):
-        if not b.get("ownerUid"):
-            continue
-        blob = " ".join(str(b.get(k, "")) for k in ("name", "cat", "sub", "desc", "addr", "ownerChurch"))
-        s = score(blob, qt)
-        if s:
-            biz.append((s, b))
-    biz.sort(key=lambda x: -x[0])
-    for _, b in biz[:12]:
-        out.append(f"[업체] {b.get('name')} | 업종: {b.get('cat')} {b.get('sub','')} | 지역: {b.get('addr','')[:40]}"
-                   f" | 교회: {b.get('ownerChurch','')} | 소개: {(b.get('desc') or '')[:200]}")
+    visible = [b for b in coll("biz_businesses") if b.get("ownerUid")]  # 미연결(숨김) 업체는 제외
+    biz_name = {b["id"]: b.get("name", "") for b in visible}
+    ranked = []
+    for b in visible:
+        blob = " ".join(str(b.get(k, "")) for k in ("name", "cat", "desc", "addr", "ownerChurch", "recommendBy"))
+        blob += " " + " ".join(b.get("kw") or [])
+        ranked.append((score(blob, qt), b))
+    ranked.sort(key=lambda x: -x[0])
+    pick = [b for s, b in ranked if s] if len(visible) > ALL_BIZ_MAX else [b for _, b in ranked]
+    for b in pick[:ALL_BIZ_MAX]:
+        rec = f" | ⭐ {b.get('recommendBy')} 추천" if b.get("recommended") else ""
+        kw = ", ".join(b.get("kw") or [])
+        out.append(f"[업체] {b.get('name')} | 업종: {b.get('cat')} | 지역: {str(b.get('addr', ''))[:40]}"
+                   f" | 교회: {b.get('ownerChurch', '')}{rec}{' | 키워드: ' + kw if kw else ''}"
+                   f" | 소개: {(b.get('desc') or '')[:200]}")
     if any(w in q for w in ("업종", "몇 개", "몇개", "카테고리", "분야")):
         cats = defaultdict(int)
-        for b in coll("biz_businesses"):
-            if b.get("ownerUid"):
-                cats[b.get("cat", "기타")] += 1
+        for b in visible:
+            cats[b.get("cat", "기타")] += 1
         out.append("[업종별 업체 수] " + ", ".join(f"{k} {v}곳" for k, v in sorted(cats.items())))
     notices = sorted(coll("biz_notices"), key=lambda n: n.get("createdAt", ""), reverse=True)
     for n in notices[:20]:
         blob = f"{n.get('title','')} {n.get('content','')}"
         if score(blob, qt) or any(w in q for w in ("공지", "소식", "행사")):
             out.append(f"[공지 {str(n.get('createdAt',''))[:10]}] {n.get('title')}: {(n.get('content') or '')[:400]}")
-    for j in coll("biz_jobs"):
-        blob = f"{j.get('title','')} {j.get('desc','')} {j.get('place','')}"
-        if score(blob, qt) or any(w in q for w in ("구인", "구직", "일자리", "채용", "알바")):
+    jobs = sorted((j for j in coll("biz_jobs") if job_active(j)), key=lambda j: str(j.get("createdAt", "")), reverse=True)[:ALL_JOB_MAX * 3]
+    ask_job = any(w in q for w in ("구인", "구직", "일자리", "채용", "알바", "아르바이트", "직원"))
+    for j in jobs:
+        blob = " ".join(str(j.get(k, "")) for k in ("title", "duty", "qual", "pref", "cond", "type", "salary", "location"))
+        if ask_job or score(blob, qt):
             kind = "구인" if j.get("kind") == "hire" else "구직"
-            out.append(f"[{kind}] {j.get('title')} | 장소: {j.get('place','')} | 조건: {j.get('pay','')}"
-                       f" | 내용: {(j.get('desc') or '')[:200]}")
-    return "\n".join(out[:40])
+            parts = [f"[{kind}] {j.get('title')}"]
+            if j.get("kind") == "hire" and biz_name.get(j.get("bizId")):
+                parts.append(f"업체: {biz_name[j['bizId']]}")
+            for k, label in (("type", "형태"), ("salary", "급여"), ("location", "장소"), ("deadline", "마감"),
+                             ("duty", "하는 일"), ("qual", "자격"), ("pref", "우대"), ("cond", "근무 조건")):
+                if j.get(k):
+                    parts.append(f"{label}: {str(j[k])[:150]}")
+            out.append(" | ".join(parts))
+    return "\n".join(out[:60])
 
 
 def qa_exact(q):
