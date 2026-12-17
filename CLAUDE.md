@@ -16,6 +16,7 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 |------|------|
 | index.html | 앱 껍데기(헤더·탭바·CSP) |
 | css/app.css | 디자인 토큰(로즈 핑크 + 더스티 하늘색, 라이트/다크, 큰 글씨 `html.fs-lg`) |
+| fonts/pretendard/ | Pretendard 글꼴 직접 제공(외부 CDN 안 씀). 화면에 쓰인 글자 조각만 내려받음. SIL OFL 라이선스 동봉 |
 | js/config.js | Firebase 웹 설정, API 주소, 교회 36곳, 직분, 업종 14개, 약관 문구 |
 | js/fb.js | Firebase 초기화, 컬렉션 이름(`C`). localhost `?emu=1` 이면 에뮬레이터 연결 |
 | js/store.js | 상태 `S`, 실시간 구독, 문서 단위 CRUD |
@@ -24,7 +25,7 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 | js/app.js | 탭바, 화면 전환, 스와이프, 설치, 공유, 글자 크기, SW 등록 |
 | js/chat.js | AI 안내 도우미 위젯(확인 요청 티켓, 60초마다 답변 확인) |
 | js/views/*.js | biz(목록·상세·등록) / notices / jobs / my / admin |
-| sw.js | 앱 껍데기 네트워크 우선 + 이미지 캐시 우선. Firebase·API 응답은 캐시하지 않음 |
+| sw.js | 앱 껍데기 네트워크 우선 + 이미지·글꼴 조각 캐시 우선. Firebase·API 응답은 캐시하지 않음 |
 | church_biz_app.html | v1 주소 → `./` 로 넘기는 리다이렉트 (설치된 v1 PWA 대비, 지우지 말 것) |
 | firestore.rules | 전체 규칙 (Biz-net v2 + v1 전환기간 + 매매주) |
 | server/ | biznet_api.py(Flask), notify.py(텔레그램), systemd·nginx 설정, .env.example |
@@ -68,6 +69,8 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 ## 브랜드
 - 색상은 원색을 피한 차분한 톤. 글자·링크·탭 강조 `#B4566E`(`--p`), 메인 버튼 `#D9798F`(`--btn`: 등록·매장 전화·채팅·선택 칩),
   보조 버튼 `#6F95AD`(`--btn2`: 휴대폰 전화), 연핑크 바탕 `#F9E4E9`(`--pl`). 색은 css/app.css 변수로만 바꾸고 직접 색 코드를 쓰지 않는다.
+- 글자: 기본 17px(큰 글씨 20px), 가장 작은 글씨도 .76rem(약 13px) 이상으로 유지. 전화번호 등 숫자는 고정폭(`tabular-nums`).
+- 업체 카드: 업종 배지는 이름 위, 키워드 태그는 상세 화면에만.
 - 업종 색(js/config.js `CATS`)도 채도를 낮춘 색. 다크 모드는 `prefers-color-scheme` 자동.
 
 ## 배포 / 캐시

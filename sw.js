@@ -6,7 +6,7 @@ const VERSION = "v2.0.0";
 const SHELL = `biznet-shell-${VERSION}`;
 const STATIC = "biznet-static-v2";
 const SHELL_FILES = [
-  "./", "index.html", "css/app.css", "manifest.json", "icon-192.png", "icon-512.png", "비즈넷로고3.png",
+  "./", "index.html", "css/app.css", "manifest.json", "icon-192.png", "icon-512.png", "비즈넷로고3.png", "fonts/pretendard/pretendardvariable-dynamic-subset.css",
   "js/app.js", "js/config.js", "js/fb.js", "js/util.js", "js/store.js", "js/auth.js", "js/router.js", "js/chat.js",
   "js/views/biz.js", "js/views/notices.js", "js/views/jobs.js", "js/views/my.js", "js/views/admin.js",
 ];
@@ -29,7 +29,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  if (/\.(png|jpe?g|webp|svg|ico)$/i.test(url.pathname)) {
+  if (/\.(png|jpe?g|webp|svg|ico|woff2)$/i.test(url.pathname)) { // 이미지·글꼴 조각: 한 번 받으면 캐시 우선
     e.respondWith(caches.match(req).then((r) => r || fetch(req).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(STATIC).then((c) => c.put(req, copy)); }
       return res;

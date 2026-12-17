@@ -33,11 +33,11 @@ export function bizCard(b) {
   <article class="card biz-card" data-biz="${esc(b.id)}" tabindex="0" role="button" aria-label="${esc(b.name)} 상세 보기">
     <div class="biz-thumb" style="background:${c.color}1a">${thumb ? `<img src="${thumb}" alt="" loading="lazy">` : c.emoji}</div>
     <div class="biz-main">
-      <div class="biz-name">${esc(b.name)} <span class="cat-badge" style="background:${c.color}">${esc(b.cat)}</span></div>
+      <span class="cat-badge" style="background:${c.color}">${esc(b.cat)}</span>
+      <div class="biz-name">${esc(b.name)}</div>
       ${ownerLine(b) ? `<div class="biz-owner">${esc(ownerLine(b))}</div>` : ""}
       ${b.addr ? `<div class="biz-addr">📍 ${esc(b.addr)}</div>` : ""}
       ${b.desc ? `<div class="biz-desc">${esc(b.desc)}</div>` : ""}
-      ${(b.kw || []).length ? `<div class="tags">${b.kw.slice(0, 4).map((k) => `<span class="tag">#${esc(k)}</span>`).join("")}</div>` : ""}
     </div>
     <button class="like-btn${liked ? " on" : ""}" data-like="${esc(b.id)}" aria-label="찜하기" aria-pressed="${liked}">${ICON.heart}</button>
   </article>`;
@@ -163,7 +163,8 @@ export const DetailView = {
       </div>
       <div class="gallery${(b.images || []).length === 1 ? " single" : ""}" id="gal" ${(b.images || []).length ? "" : "hidden"}></div>
       <div class="card pad">
-        <div class="biz-name" style="font-size:1.3rem">${esc(b.name)} <span class="cat-badge" style="background:${c.color}">${c.emoji} ${esc(b.cat)}</span></div>
+        <span class="cat-badge" style="background:${c.color}">${c.emoji} ${esc(b.cat)}</span>
+        <div class="biz-name" style="font-size:1.3rem">${esc(b.name)}</div>
         ${ownerLine(b) ? `<div class="biz-owner">${esc(ownerLine(b))}</div>` : ""}
         <div class="call-row">
           ${showMobile ? `<a class="btn call" href="${telHref(b.mobile)}">${ICON.phone} 휴대폰</a>` : ""}
