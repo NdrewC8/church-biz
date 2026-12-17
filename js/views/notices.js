@@ -1,7 +1,8 @@
 // 공지: 고정글 우선 정렬, 이미지 슬라이더(매매주 방식), 링크 버튼, 첨부파일
-import { S, getMedia, putMedia, deleteMedia, saveNotice, deleteNotice } from "../store.js";
+import { S, shopLinks, getMedia, putMedia, deleteMedia, saveNotice, deleteNotice } from "../store.js";
 import { $, esc, nl2br, safeUrl, safeImg, fmtDate, ago, toast, openSheet, closeSheet, confirmBox, resizeImage, fileToDataUrl, ICON } from "../util.js";
 import { openViewer } from "./biz.js";
+import { SHOP_NOTICE } from "../config.js";
 
 const open = new Set();
 const sorted = () =>
@@ -12,7 +13,8 @@ export const NoticeView = {
     this.el = el;
     el.innerHTML = `
       <h1 class="h1">공지사항 ${S.isAdmin ? `<button class="btn sm primary" id="addN">${ICON.plus} 글쓰기</button>` : ""}</h1>
-      <div class="stack" id="nlist"></div>`;
+      <div class="stack" id="nlist"></div>
+      <div id="shop"></div>`;
     $("#addN", el)?.addEventListener("click", () => openNoticeForm());
     $("#nlist", el).addEventListener("click", (e) => {
       const hd = e.target.closest("[data-toggle]");
@@ -27,6 +29,7 @@ export const NoticeView = {
     this.update();
   },
   update() {
+    const sh = $("#shop", this.el); if (sh) { const h = shopHtml(); if (sh.innerHTML !== h) sh.innerHTML = h; }
     const box = $("#nlist", this.el); if (!box) return;
     const list = sorted();
     if (!list.length) { box.innerHTML = `<div class="empty">${S.ready ? "아직 공지가 없어요" : ""}</div>`; return; }
@@ -53,6 +56,23 @@ export const NoticeView = {
     box.querySelectorAll("[data-slider]").forEach((sl) => fillSlider(sl, S.notices.find((n) => n.id === sl.dataset.slider)));
   },
 };
+
+const okColor = (c) => (/^#[0-9a-f]{3,8}$/i.test(c || "") ? c : "var(--card2)");
+function shopHtml() {
+  const list = shopLinks().filter((s) => safeUrl(s.url));
+  if (!list.length) return "";
+  return `
+  <section class="shop-sec" aria-labelledby="shopH">
+    <h2 class="h2" id="shopH">🛍️ 쇼핑 전에 한 번 눌러 주세요</h2>
+    <p class="hint" style="margin-top:-4px">Biz-net 운영에 보탬이 됩니다.</p>
+    <div class="shop-grid">${list.map((s) => `
+      <a class="shop" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer sponsored">
+        <span class="ic" style="background:${okColor(s.color)}" aria-hidden="true">${esc(s.icon || "🛍️")}</span>
+        <b class="nm">${esc(s.name)}</b>
+      </a>`).join("")}</div>
+    <p class="shop-note">${esc(SHOP_NOTICE)}</p>
+  </section>`;
+}
 
 async function fillSlider(sl, n) {
   const track = sl.querySelector(".slider-track");

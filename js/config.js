@@ -41,6 +41,19 @@ export const CATS = [
 ];
 export const CAT_MAP = Object.fromEntries(CATS.map(c => [c.key, c]));
 
+// 제휴 쇼핑(공지 탭 아래 2열) 기본값. 관리자가 관리 > 🛍️ 쇼핑에서 저장하면 biz_config/shop 값이 우선한다.
+export const SHOP_LINKS = [
+  { name: "쿠팡", icon: "🚀", url: "https://link.coupang.com/a/jyvtuljTUa", color: "#E8F0FB" },
+  { name: "네이버쇼핑", icon: "🟢", url: "https://naver.me/xiL4orWs", color: "#E6F6EC" },
+  { name: "오늘의집", icon: "🏠", url: "https://ozip.me/R4KBGyC?af", color: "#E5F4FA" },
+  { name: "컬리", icon: "🥬", url: "https://lounge.kurly.com/link/eZuw-tnlb", color: "#F1EAF7" },
+  { name: "올리브영", icon: "💄", url: "https://oy.run/vmR9YNjBc74Toe", color: "#F0F6E4" },
+  { name: "무신사", icon: "👕", url: "https://www.musinsa.com/curator/goods/ZWNjkRba", color: "#EFEFEF" },
+  { name: "알리익스프레스", icon: "🛒", url: "https://s.click.aliexpress.com/e/_c4CVdpxT", color: "#FDECE6" },
+  { name: "아마존", icon: "📦", url: "https://amzn.to/4ldtz1m", color: "#FDF3E2" },
+];
+export const SHOP_NOTICE = "이 영역의 링크는 쿠팡 파트너스, 네이버 쇼핑 커넥트, 오늘의집·컬리·올리브영·무신사 큐레이터, 알리익스프레스·아마존 제휴 활동의 일환으로, 구매가 발생하면 일정액의 수수료를 제공받습니다. As an Amazon Associate I earn from qualifying purchases.";
+
 export const JOB_TYPES = ['정규직','계약직','아르바이트','프리랜서'];
 export const JOB_DAYS = 10; // 게시 기간
 

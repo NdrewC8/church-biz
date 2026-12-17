@@ -44,6 +44,7 @@ export const C = {
   chatQA: "biz_chat_qa",
   blocked: "biz_blocked", // 이용 정지된 휴대폰 번호
   reqs: "biz_contact_requests", // 구직 글에 사업체 회원이 보낸 연락 요청
+  config: "biz_config", // shop(쇼핑 링크), shop_status(서버가 매일 확인한 결과)
 };
 
 export const phoneToEmail = (digits) => `${digits}@${LOGIN_DOMAIN}`;

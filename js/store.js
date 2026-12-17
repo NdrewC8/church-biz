@@ -1,7 +1,7 @@
 // 앱 상태와 Firestore 읽기/쓰기. 문서 단위로 저장한다 (v1처럼 전체 덮어쓰기 하지 않음).
 import { auth, db, fs, C, col, ref } from "./fb.js";
 import { nowIso, digits } from "./util.js";
-import { JOB_DAYS } from "./config.js";
+import { JOB_DAYS, SHOP_LINKS } from "./config.js";
 
 export const S = {
   authUser: null,     // Firebase Auth 사용자
@@ -15,6 +15,8 @@ export const S = {
   notifs: [],         // 관리자만
   chatQs: [],         // 관리자만
   reqIn: [],          // 내 구직 글에 받은 연락 요청
+  shop: null,         // biz_config/shop (관리자가 저장한 쇼핑 링크)
+  shopStatus: null,   // biz_config/shop_status (관리자만)
   reqOut: [],         // 내가 보낸 연락 요청
 };
 
@@ -38,6 +40,7 @@ export async function loadSession(user) {
   S.member = null;
   S.isAdmin = false;
   S.biz = S.jobs = S.notices = S.members = S.notifs = S.chatQs = S.reqIn = S.reqOut = [];
+  S.shop = S.shopStatus = null;
   if (!user) { S.ready = true; emit(); return; }
 
   const [mSnap, aSnap] = await Promise.all([
@@ -71,6 +74,7 @@ function subscribeContent() {
   unsubs.push(fs.onSnapshot(fs.query(col(C.reqs), fs.where("fromUid", "==", me)), (s) => { S.reqOut = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(col(C.jobs), (s) => { S.jobs = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(col(C.notices), (s) => { S.notices = snapList(s); emit(); }, err));
+  unsubs.push(fs.onSnapshot(ref(C.config, "shop"), (s) => { S.shop = s.exists() ? s.data() : null; emit(); }, err));
 }
 
 function subscribeAdmin() {
@@ -79,6 +83,7 @@ function subscribeAdmin() {
   unsubs.push(fs.onSnapshot(fs.query(col(C.notifs), fs.where("read", "==", false)),
     (s) => { S.notifs = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(col(C.chatQ), (s) => { S.chatQs = snapList(s); emit(); }, err));
+  unsubs.push(fs.onSnapshot(ref(C.config, "shop_status"), (s) => { S.shopStatus = s.exists() ? s.data() : null; emit(); }, err));
 }
 
 // ── 권한 ───────────────────────────────
@@ -212,6 +217,11 @@ export async function markReqsRead() {
   await b.commit().catch(() => {});
 }
 export const deleteReq = (id) => fs.deleteDoc(ref(C.reqs, id));
+
+// ── 제휴 쇼핑 링크 ─────────────────────
+export const shopLinks = () => (S.shop?.links?.length ? S.shop.links : SHOP_LINKS);
+export const saveShop = (links) =>
+  fs.setDoc(ref(C.config, "shop"), { links, updatedAt: nowIso(), updatedBy: S.member?.name || "관리자" });
 
 // ── 공지 ───────────────────────────────
 export async function saveNotice(id, data) {

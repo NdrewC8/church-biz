@@ -167,6 +167,14 @@ service cloud.firestore {
         || (signedIn() && (resource.data.seekerUid == uid() || resource.data.fromUid == uid()));
     }
 
+    // 설정: shop = 공지 탭 아래 제휴 쇼핑 링크(관리자 저장), shop_status = 서버가 매일 확인한 결과(서버만 씀)
+    match /biz_config/{cid} {
+      allow read: if isMember() || isBizAdmin();
+      allow write: if isBizAdmin() && cid == 'shop'
+        && request.resource.data.keys().hasOnly(['links', 'updatedAt', 'updatedBy'])
+        && request.resource.data.links is list && request.resource.data.links.size() <= 12;
+    }
+
     // 공지: 회원 열람, 관리자 작성
     match /biz_notices/{noticeId} {
       allow read: if isMember() || isBizAdmin();

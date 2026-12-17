@@ -2,12 +2,14 @@
 
   보내는 것: 최근 24시간(또는 --hours) 동안 가입한 회원의 이름·휴대폰·교회·직분·교번·가입 시각·등록한 사업체,
             의심 표시(⚠️), 그리고 같은 내용의 CSV 파일.
+            + 공지 탭 쇼핑 링크 점검 결과(shop_check.py). 결과는 biz_config/shop_status 에도 남겨 관리 화면에 보인다.
   가짜로 보이면: 앱 관리자 > 회원 > '이용 정지' (같은 번호로 재가입도 막힘)
 
 실행
   python daily_signups.py            # 텔레그램으로 발송 (.env 의 BIZ_SA_KEY, BIZ_TG_TOKEN, BIZ_TG_CHAT_ID 사용)
   python daily_signups.py --print    # 보내지 않고 화면에만 출력(시험용)
   python daily_signups.py --hours 72 # 기간 바꾸기
+  python daily_signups.py --print --no-shop  # 쇼핑 링크 점검 빼기
 매일 실행은 biznet-daily.timer (매일 09:00 KST) 가 맡는다.
 """
 import argparse
@@ -19,6 +21,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 import notify
+import shop_check
 
 KST = timezone(timedelta(hours=9))
 
@@ -113,10 +116,25 @@ def build(db, hours):
     return text + tail, ("\ufeff" + buf.getvalue()).encode("utf-8"), len(new)
 
 
+def shop_report(db):
+    """쇼핑 링크 점검 → 보고서 몇 줄. 결과는 관리 화면용으로 biz_config/shop_status 에 저장"""
+    try:
+        snap = db.collection("biz_config").document("shop").get()
+        links = (snap.to_dict() or {}).get("links", []) if snap.exists else []
+        results = shop_check.check_links(links)
+        if links:
+            db.collection("biz_config").document("shop_status").set(
+                {"at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"), "results": results})
+        return shop_check.summary(results)
+    except Exception as e:  # noqa: BLE001 - 점검이 실패해도 가입자 보고서는 보낸다
+        return f"🛍️ 쇼핑 링크 점검 실패({type(e).__name__})"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--print", action="store_true", help="텔레그램으로 보내지 않고 출력만")
     ap.add_argument("--hours", type=int, default=24)
+    ap.add_argument("--no-shop", action="store_true", help="쇼핑 링크 점검 빼기")
     a = ap.parse_args()
     load_env(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
@@ -124,7 +142,10 @@ def main():
     from firebase_admin import credentials, firestore
     if not firebase_admin._apps:
         firebase_admin.initialize_app(credentials.Certificate(os.environ["BIZ_SA_KEY"]))
-    text, csv_bytes, n = build(firestore.client(), a.hours)
+    db = firestore.client()
+    text, csv_bytes, n = build(db, a.hours)
+    if not a.no_shop:
+        text += "\n\n" + shop_report(db)
 
     if a.print:
         print(text)

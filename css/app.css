@@ -146,7 +146,7 @@ main { max-width: 720px; margin: 0 auto; padding: 16px 16px 110px; /* 채팅 버
 .search { position: relative; }
 .search svg { position: absolute; left: 14px; top: 13px; color: var(--t3); }
 .search .input { padding-left: 44px; }
-.chips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 4px; scrollbar-width: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 4px; }
 .chips::-webkit-scrollbar { display: none; }
 .chip {
   flex: none; min-height: 38px; padding: 0 14px; border-radius: 19px; border: 1px solid var(--line); background: var(--card);
@@ -235,6 +235,8 @@ main { max-width: 720px; margin: 0 auto; padding: 16px 16px 110px; /* 채팅 버
 .status { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; font-weight: 700; padding: 3px 10px; border-radius: 10px; }
 .status.ok { background: var(--ok-l); color: var(--ok); }
 .status.wait { background: var(--warn-l); color: var(--warn); }
+.status.warn { background: var(--warn-l); color: var(--warn); }
+.status.danger { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 .menu { display: grid; }
 .menu button, .menu a {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 54px; padding: 0 16px;
@@ -346,3 +348,18 @@ table.preview th, table.preview td { border: 1px solid var(--line); padding: 4px
 .typing { color: var(--t3); font-size: .85rem; }
 
 .noscript { text-align: center; padding: 40px; }
+
+/* 제휴 쇼핑 */
+.shop-sec { margin-top: 28px; }
+.shop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.shop {
+  display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 12px; border-radius: var(--r-s);
+  background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); color: var(--t1); text-decoration: none;
+}
+.shop:active { transform: scale(.98); }
+.shop .ic { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 1.4rem; }
+.shop .nm { font-size: .98rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop-row { display: grid; grid-template-columns: 56px 1fr; gap: 8px; }
+.shop-st { font-size: .8rem; margin-top: 6px; }
+.shop-note { margin: 10px 2px 0; font-size: .74rem; color: var(--t3); line-height: 1.5; }
+@media (prefers-color-scheme: dark) { .shop .ic { filter: saturate(.8) brightness(.85); } }

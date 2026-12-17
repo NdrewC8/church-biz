@@ -1,11 +1,11 @@
-// 관리자: 통계 · 회원(이용 정지) · 사업체 · CSV 미리 등록 · 챗봇 답변 · 백업
+// 관리자: 통계 · 회원(이용 정지) · 사업체 · CSV 미리 등록 · 챗봇 답변 · 쇼핑 링크 · 백업
 // 가입은 승인 없이 바로 이용. 가짜 가입은 매일 텔레그램 가입자 명단으로 확인 후 '이용 정지'.
 import {
-  S, setBlocked, markNotifsRead, answerChatQ, dismissChatQ, importBizRows, exportAll, deleteBiz, transferBiz, activeJobs, jobExpired, deleteJob,
+  S, setBlocked, markNotifsRead, answerChatQ, dismissChatQ, importBizRows, exportAll, deleteBiz, transferBiz, activeJobs, jobExpired, deleteJob, shopLinks, saveShop,
 } from "../store.js";
 import { api } from "../auth.js";
 import { CATS, CAT_MAP } from "../config.js";
-import { $, $$, esc, formatPhone, digits, isMobile, fmtDate, koSort, toast, openSheet, closeSheet, confirmBox, downloadText, promptBox } from "../util.js";
+import { $, $$, esc, safeUrl, ago, formatPhone, digits, isMobile, fmtDate, koSort, toast, openSheet, closeSheet, confirmBox, downloadText, promptBox } from "../util.js";
 import { openBizForm } from "./biz.js";
 import { go } from "../router.js";
 
@@ -15,7 +15,8 @@ const DAY = 86400000;
 const isNew = (m, days = 1) => Date.now() - new Date(m.createdAt || 0).getTime() < days * DAY;
 let csvRows = [];
 
-const TABS = [["stats", "📊 통계"], ["members", "👥 회원"], ["biz", "🏪 사업체"], ["chat", "💬 챗봇"], ["upload", "📥 업로드"], ["backup", "💾 백업"]];
+const TABS = [["stats", "📊 통계"], ["members", "👥 회원"], ["biz", "🏪 사업체"], ["chat", "💬 챗봇"], ["upload", "📥 업로드"], ["shop", "🛍️ 쇼핑"], ["backup", "💾 백업"]];
+let shopDraft = null; // 쇼핑 링크 편집 중인 값(저장 전)
 
 export const AdminView = {
   mount(el) {
@@ -42,7 +43,7 @@ export const AdminView = {
     cnt("members", pending); cnt("chat", openQ);
     // 입력 중인 폼이 있으면 다시 그리지 않음
     if (!force && body.contains(document.activeElement) && document.activeElement.matches("input,textarea,select")) return;
-    ({ stats, members, biz, chat, upload, backup })[tab](body);
+    ({ stats, members, biz, chat, upload, shop, backup })[tab](body, force);
   },
 };
 
@@ -292,6 +293,68 @@ function upload(body) {
       try { const n = await importBizRows(ok); toast(`${n}건 등록했어요`); csvRows = []; upload(body); }
       catch (er) { console.error(er); toast("등록하지 못했어요"); ev.target.disabled = false; }
     };
+  };
+}
+
+// ── 쇼핑 링크 ──────────────────────────
+// 공지 탭 아래 제휴 쇼핑 칸. 서버가 매일 09시에 링크를 열어 보고 결과를 텔레그램·이 화면에 남긴다.
+const ST_LABEL = { ok: ["ok", "정상"], broken: ["danger", "교체 필요"], unknown: ["warn", "자동 확인 불가"] };
+function shop(body, force) {
+  if (force || !shopDraft) shopDraft = shopLinks().map((l) => ({ ...l }));
+  const st = S.shopStatus;
+  const stOf = (url) => (st?.results || []).find((r) => r.url === url);
+  body.innerHTML = `
+    <div class="card pad">
+      <p style="margin-top:0"><b>공지 탭 아래 쇼핑 칸</b> <span class="muted small">${shopDraft.length}칸 · 2열</span></p>
+      <p class="small muted">새 링크를 받으면 주소 칸에 붙여넣고 <b>저장</b>을 누르세요. 바로 모든 회원 화면에 반영돼요.<br>
+      매일 오전 9시에 서버가 링크를 열어 보고, 끊긴 링크는 텔레그램으로 알려 드려요.
+      ${st?.at ? `<br>마지막 확인: ${esc(ago(st.at))}` : "<br>아직 서버 확인 기록이 없어요(저장 후 다음 날 9시부터)."}</p>
+    </div>
+    <div class="stack" id="shopRows" style="margin-top:10px">${shopDraft.map((l, i) => {
+      const r = stOf(l.url); const [cls, lab] = ST_LABEL[r?.state] || [];
+      return `
+      <div class="card pad" data-i="${i}">
+        <div class="shop-row">
+          <input class="input" aria-label="${i + 1}번 아이콘" data-f="icon" value="${esc(l.icon || "")}" maxlength="4" style="text-align:center">
+          <input class="input" aria-label="${i + 1}번 이름" data-f="name" value="${esc(l.name || "")}" maxlength="20" placeholder="쇼핑몰 이름">
+        </div>
+        <input class="input" style="margin-top:8px" aria-label="${i + 1}번 링크" data-f="url" value="${esc(l.url || "")}" inputmode="url" placeholder="https://… 수익(트래킹) 링크">
+        ${r ? `<div class="shop-st"><span class="status ${cls}">${lab}</span> <span class="muted">${esc(r.reason || "")}</span></div>` : ""}
+        <div class="btn-row" style="margin-top:8px">
+          <button class="btn sm ghost" data-mv="-1" ${i ? "" : "disabled"} aria-label="위로">▲</button>
+          <button class="btn sm ghost" data-mv="1" ${i < shopDraft.length - 1 ? "" : "disabled"} aria-label="아래로">▼</button>
+          ${safeUrl(l.url) ? `<a class="btn sm soft" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">열기</a>` : ""}
+          <button class="btn sm ghost" data-rm style="color:var(--danger)">빼기</button>
+        </div>
+      </div>`; }).join("")}</div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn soft" id="shopAdd" ${shopDraft.length >= 12 ? "disabled" : ""}>＋ 칸 추가</button>
+      <button class="btn primary" id="shopSave" style="flex:1">저장</button>
+    </div>
+    <p class="hint" id="shopErr" role="alert"></p>`;
+  const rows = $("#shopRows", body);
+  rows.oninput = (e) => {
+    const f = e.target.dataset.f; const c = e.target.closest("[data-i]"); if (!f || !c) return;
+    shopDraft[+c.dataset.i][f] = e.target.value;
+  };
+  rows.onclick = (e) => {
+    const c = e.target.closest("[data-i]"); if (!c) return; const i = +c.dataset.i;
+    const mv = e.target.closest("[data-mv]");
+    if (mv) { const j = i + +mv.dataset.mv; [shopDraft[i], shopDraft[j]] = [shopDraft[j], shopDraft[i]]; return shop(body); }
+    if (e.target.closest("[data-rm]")) { shopDraft.splice(i, 1); return shop(body); }
+  };
+  $("#shopAdd", body).onclick = () => { shopDraft.push({ name: "", icon: "🛍️", url: "" }); shop(body); };
+  $("#shopSave", body).onclick = async (e) => {
+    const err = $("#shopErr", body);
+    const links = shopDraft.map((l) => ({
+      name: (l.name || "").trim(), icon: (l.icon || "").trim() || "🛍️", url: safeUrl(l.url),
+      ...(/^#[0-9a-f]{3,8}$/i.test(l.color || "") ? { color: l.color } : {}),
+    }));
+    const bad = links.findIndex((l) => !l.name || !l.url);
+    if (bad >= 0) { err.textContent = `${bad + 1}번 칸의 ${links[bad].name ? "링크 주소를" : "이름을"}확인해 주세요.`; return; }
+    err.textContent = ""; e.target.disabled = true;
+    try { await saveShop(links); shopDraft = null; toast("저장했어요"); } catch { err.textContent = "저장하지 못했어요. 잠시 후 다시 시도해 주세요."; }
+    e.target.disabled = false;
   };
 }
 
