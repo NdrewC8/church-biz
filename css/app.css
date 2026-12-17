@@ -171,6 +171,9 @@ main { max-width: 720px; margin: 0 auto; padding: 16px 16px 110px; /* 채팅 버
 .biz-owner { font-size: .88rem; color: var(--t2); margin-top: 4px; font-variant-numeric: tabular-nums; }
 .biz-owner.rec { color: var(--p); font-weight: 600; }
 .rec-box { background: var(--pl); border-radius: 12px; padding: 12px; }
+.rq-card.unread { border: 1.5px solid var(--btn); }
+.rq-card .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--btn); margin-right: 6px; vertical-align: middle; }
+.req-msg { margin: 8px 0 0; padding: 10px 12px; background: var(--card2); border-radius: 10px; font-size: .92rem; }
 .rec-box .input { margin-top: 8px; }
 .biz-addr { font-size: .86rem; color: var(--t3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .biz-desc { font-size: .92rem; color: var(--t2); margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

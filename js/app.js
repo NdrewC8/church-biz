@@ -29,9 +29,10 @@ function renderTabbar() {
   const r = parse();
   const active = r.name === "biz" ? "list" : r.name;
   const pending = S.isAdmin ? S.notifs.length + S.chatQs.filter((q) => q.status === "open").length : 0;
+  const newReqs = S.reqIn.filter((r) => !r.read).length; // 내 구직 글에 온 새 연락 요청
   $("#tabbar").innerHTML = TABS.filter((t) => !t.admin || S.isAdmin).map((t) => `
     <button class="tab" data-tab="${t.name}" ${active === t.name ? 'aria-current="page"' : ""}>
-      ${t.icon}<span>${t.label}</span>${t.admin && pending ? `<span class="badge">${pending}</span>` : ""}
+      ${t.icon}<span>${t.label}</span>${t.admin && pending ? `<span class="badge">${pending}</span>` : ""}${t.name === "my" && newReqs ? `<span class="badge">${newReqs}</span>` : ""}
     </button>`).join("");
 }
 $("#tabbar").addEventListener("click", (e) => {

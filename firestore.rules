@@ -121,8 +121,10 @@ service cloud.firestore {
           && optStr(d, 'pref', 2000) && optStr(d, 'cond', 2000)
           && optStr(d, 'type', 20) && optStr(d, 'salary', 80)
           && optStr(d, 'location', 120) && optStr(d, 'deadline', 10)
-          // 구직 글의 연락처는 작성자 본인 번호만, 본인이 공개를 선택한 경우에만
-          && (!('contactPhone' in d) || (d.kind == 'seek' && (isBizAdmin() || d.contactPhone == me().phone)));
+          // 구직 글에는 연락처를 싣지 않는다(사업체 회원이 '연락 요청'을 보내는 방식)
+          && !('contactPhone' in d)
+          // 구직 글 작성자 이름은 가려서 저장(김○○)
+          && (d.kind != 'seek' || isBizAdmin() || (d.authorName is string && d.authorName.matches('^.○+$')));
       }
       allow read: if isMember() || isBizAdmin();
       // 구인(hire)은 본인 사업체 이름으로만 올릴 수 있다 (관리자는 예외)
@@ -137,6 +139,32 @@ service cloud.firestore {
         || (isActive() && resource.data.ownerUid == uid()
             && request.resource.data.ownerUid == uid() && validJob(request.resource.data));
       allow delete: if isBizAdmin() || (isActive() && resource.data.ownerUid == uid());
+    }
+
+    // 구직 연락 요청: 사업체를 가진 회원 → 구직 글 작성자. 요청자 이름·사업체·번호가 구직자에게 전달된다
+    // 문서 ID = {jobId}_{요청자uid} 라서 한 글에 한 번만 보낼 수 있다
+    match /biz_contact_requests/{rid} {
+      function jobOf(id) { return get(/databases/$(database)/documents/biz_jobs/$(id)).data; }
+      function bizOf(id) { return get(/databases/$(database)/documents/biz_businesses/$(id)).data; }
+      allow read: if isBizAdmin()
+        || (signedIn() && (resource.data.seekerUid == uid() || resource.data.fromUid == uid()));
+      allow create: if isActive()
+        && request.resource.data.keys().hasOnly(['jobId','jobTitle','seekerUid','bizId','bizName','fromUid','fromName','fromRole','fromChurch','fromPhone','message','read','createdAt'])
+        && rid == request.resource.data.jobId + '_' + uid()
+        && request.resource.data.fromUid == uid()
+        && request.resource.data.fromPhone == me().phone
+        && request.resource.data.fromName == me().name
+        && request.resource.data.read == false
+        && str(request.resource.data.jobTitle, 80) && str(request.resource.data.bizName, 60)
+        && optStr(request.resource.data, 'message', 300)
+        && request.resource.data.seekerUid != uid()
+        && jobOf(request.resource.data.jobId).kind == 'seek'
+        && jobOf(request.resource.data.jobId).ownerUid == request.resource.data.seekerUid
+        && bizOf(request.resource.data.bizId).ownerUid == uid()
+        && bizOf(request.resource.data.bizId).get('recommended', false) != true;
+      allow update: if signedIn() && resource.data.seekerUid == uid() && changed().hasOnly(['read']);
+      allow delete: if isBizAdmin()
+        || (signedIn() && (resource.data.seekerUid == uid() || resource.data.fromUid == uid()));
     }
 
     // 공지: 회원 열람, 관리자 작성

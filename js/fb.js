@@ -43,6 +43,7 @@ export const C = {
   chatQ: "biz_chat_questions",
   chatQA: "biz_chat_qa",
   blocked: "biz_blocked", // 이용 정지된 휴대폰 번호
+  reqs: "biz_contact_requests", // 구직 글에 사업체 회원이 보낸 연락 요청
 };
 
 export const phoneToEmail = (digits) => `${digits}@${LOGIN_DOMAIN}`;

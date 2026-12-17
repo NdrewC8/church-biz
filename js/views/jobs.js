@@ -1,5 +1,5 @@
 // 구인구직: v1의 구인(사업체 명의) + 새로 추가한 구직(회원 누구나). 게시 기간 10일.
-import { S, activeJobs, myBiz, myUid, isActive, bizById, saveJob, deleteJob } from "../store.js";
+import { S, activeJobs, myBiz, myUid, isActive, bizById, saveJob, deleteJob, sendContactRequest, maskName } from "../store.js";
 import { JOB_TYPES, JOB_DAYS } from "../config.js";
 import { $, $$, esc, fmtDate, ago, toast, openSheet, closeSheet, confirmBox, fieldError, telHref, formatPhone, ICON } from "../util.js";
 import { go } from "../router.js";
@@ -14,13 +14,46 @@ function dday(j) {
   return d < 0 ? "마감" : d === 0 ? "오늘 마감" : `D-${d}`;
 }
 
-// 전화 버튼에 쓸 번호: 구인은 사업체(휴대폰 공개 시 휴대폰, 아니면 매장 전화), 구직은 작성자가 공개한 번호
+// 전화 버튼에 쓸 번호: 구인은 사업체(휴대폰 공개 시 휴대폰, 아니면 매장 전화). 구직은 번호 없음(연락 요청 방식)
 function jobPhone(j, b) {
-  if (j.kind === "seek") return j.contactPhone || "";
+  if (j.kind === "seek") return "";
   if (!b) return "";
   return b.mobile && b.mobilePublic !== false ? b.mobile : b.bizPhone || "";
 }
 const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+
+// 구직 글 아래 버튼: 작성자 본인 → 받은 요청 수, 사업체 회원 → 연락 요청, 그 외 → 안내
+function seekAction(j) {
+  if (j.ownerUid === myUid()) {
+    const n = S.reqIn.filter((r) => r.jobId === j.id).length;
+    return `<button class="btn sm soft" data-myreq>📩 받은 연락 요청 ${n}건</button>`;
+  }
+  if (S.reqOut.some((r) => r.jobId === j.id)) return `<span class="status ok">📩 연락 요청함</span>`;
+  if (isActive() && myBiz().length) return `<button class="btn sm primary" data-req="${esc(j.id)}">📩 연락 요청</button>`;
+  return `<span class="muted small">사업체를 등록한 회원이 연락을 요청할 수 있어요</span>`;
+}
+
+function requestSheet(j) {
+  const list = myBiz();
+  const m = S.member || {};
+  const bd = openSheet(`
+    <p><b>${esc(j.title)}</b><br>${esc(j.authorName)}님에게 연락을 요청해요.</p>
+    ${list.length > 1 ? `<div class="field"><label class="label" for="rBiz">어느 사업체로 요청할까요?</label>
+      <select class="select" id="rBiz">${list.map((b) => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join("")}</select></div>`
+      : `<p class="muted small">🏪 ${esc(list[0].name)}</p>`}
+    <div class="field"><label class="label" for="rMsg">전할 말<span class="opt">선택, 300자</span></label>
+      <textarea class="textarea" id="rMsg" maxlength="300" style="min-height:80px" placeholder="예: 주말 매장 업무 가능하신지 궁금해요. 편하실 때 연락 주세요."></textarea></div>
+    <div class="notice-box">요청하면 구직자에게 <b>내 이름·직분·교회, 사업체명, 휴대폰 번호(${esc(formatPhone(m.phone))})</b>가 전달돼요.
+      연락할지는 구직자가 정해요. 이력서는 연락이 닿은 뒤 직접 주고받아 주세요.</div>
+    <p class="err" id="rErr" role="alert"></p>
+    <button class="btn primary block" id="rGo">연락 요청 보내기</button>`, { title: "연락 요청" });
+  $("#rGo", bd).onclick = async () => {
+    const b = list.length > 1 ? list.find((x) => x.id === $("#rBiz", bd).value) : list[0];
+    $("#rGo", bd).disabled = true;
+    try { await sendContactRequest(j, b, $("#rMsg", bd).value.trim()); closeSheet(); toast("연락 요청을 보냈어요"); }
+    catch (ex) { console.error(ex); $("#rErr", bd).textContent = "보내지 못했어요. 이미 요청했거나 글이 삭제되었을 수 있어요"; $("#rGo", bd).disabled = false; }
+  };
+}
 
 function jobCard(j) {
   const b = j.bizId ? bizById(j.bizId) : null;
@@ -47,7 +80,7 @@ function jobCard(j) {
     <div class="btn-row" style="margin-top:12px">
       ${tel ? `<a class="btn sm call" href="${telHref(tel)}">${ICON.phone} 전화하기</a>` : ""}
       ${b ? `<button class="btn sm soft" data-biz="${esc(b.id)}">사업체 보기</button>` : ""}
-      ${!tel && j.kind === "seek" ? `<span class="muted small">연락처 비공개</span>` : ""}
+      ${j.kind === "seek" ? seekAction(j) : ""}
       ${canEdit ? `<button class="btn sm ghost" data-edit="${esc(j.id)}">수정</button><button class="btn sm ghost" data-del="${esc(j.id)}" style="color:var(--danger)">삭제</button>` : ""}
     </div>
   </article>`;
@@ -72,6 +105,8 @@ export const JobsView = {
     $("#addJob", el)?.addEventListener("click", () => openJobForm(null, kind));
     $("#jlist", el).addEventListener("click", async (e) => {
       const bz = e.target.closest("[data-biz]"); if (bz) return go("biz/" + bz.dataset.biz);
+      const rq = e.target.closest("[data-req]"); if (rq) return requestSheet(S.jobs.find((j) => j.id === rq.dataset.req));
+      if (e.target.closest("[data-myreq]")) return go("my");
       const ed = e.target.closest("[data-edit]"); if (ed) return openJobForm(S.jobs.find((j) => j.id === ed.dataset.edit));
       const del = e.target.closest("[data-del]");
       if (del && (await confirmBox("이 글을 삭제할까요?", { ok: "삭제", danger: true }))) {
@@ -110,7 +145,6 @@ export function openJobForm(j = null, k = j?.kind || "hire") {
   }
   const today = ymd(Date.now());
   const maxDay = ymd(j ? new Date(j.expiresAt).getTime() : Date.now() + JOB_DAYS * 86400000);
-  const myPhone = S.member?.phone || "";
   const secs = k === "seek" ? SEEK_SECTIONS : SECTIONS;
   const bd = openSheet(`
     <form id="jForm" novalidate>
@@ -129,9 +163,9 @@ export function openJobForm(j = null, k = j?.kind || "hire") {
       ${k === "hire" ? `<div class="field"><label class="label" for="jDead">마감일<span class="opt">선택</span></label>
         <input class="input" type="date" id="jDead" min="${today}" max="${maxDay}" value="${esc(j?.deadline)}">
         <p class="hint">글은 ${JOB_DAYS}일 동안(${esc(maxDay)}까지) 게시돼요. 마감일은 그 안에서 고를 수 있어요.</p></div>` : ""}
-      ${k === "seek" ? `<div class="field"><label class="check"><input type="checkbox" id="jContact" ${j?.contactPhone || !j ? "checked" : ""} ${myPhone ? "" : "disabled"}>
-          회원에게 내 휴대폰 번호 공개 (${esc(formatPhone(myPhone))})</label>
-        <p class="hint">공개하면 글에 [전화하기] 버튼이 생겨요. 끄면 연락받을 방법이 없으니, 본문에 연락처를 적지 않는 대신 이 칸을 켜 두세요.</p></div>`
+      ${k === "seek" ? `<div class="notice-box">🔒 이름은 <b>${esc(maskName(S.member?.name))}</b>처럼 일부만 보이고, 휴대폰 번호는 공개되지 않아요.
+          사업체 회원이 [연락 요청]을 보내면 마이페이지에 알림이 오고, 요청한 사장님 연락처를 볼 수 있어요.
+          <br>본문에 연락처·주소·생년월일 같은 개인정보는 적지 마세요.</div>`
       : `<p class="hint">글에는 사업체 연락처로 거는 [전화하기] 버튼이 붙어요.</p>`}
       <p class="err" id="jErr" role="alert"></p>
       <button class="btn primary block" id="jSave" type="submit">${j ? "수정 완료" : "올리기"}</button>
@@ -143,7 +177,6 @@ export function openJobForm(j = null, k = j?.kind || "hire") {
     const data = { kind: k, title: v("#jTitle"), type: v("#jType"), salary: v("#jSalary"), location: v("#jLoc") };
     secs.forEach(([key]) => (data[key] = v("#j_" + key)));
     if (k === "hire") { data.bizId = v("#jBiz"); data.deadline = v("#jDead"); }
-    if (k === "seek" && $("#jContact", bd)?.checked && myPhone) data.contactPhone = myPhone;
     const err = $("#jErr", bd), bad = (s, m) => fieldError(bd, s, m, err);
     if (!data.title) return bad("#jTitle", "제목을 입력해 주세요");
     if (!data.duty) return bad("#j_duty", `${secs[0][1]}를 입력해 주세요`);

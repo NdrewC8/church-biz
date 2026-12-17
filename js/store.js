@@ -14,6 +14,8 @@ export const S = {
   members: [],        // 관리자만
   notifs: [],         // 관리자만
   chatQs: [],         // 관리자만
+  reqIn: [],          // 내 구직 글에 받은 연락 요청
+  reqOut: [],         // 내가 보낸 연락 요청
 };
 
 const listeners = new Set();
@@ -35,7 +37,7 @@ export async function loadSession(user) {
   S.authUser = user;
   S.member = null;
   S.isAdmin = false;
-  S.biz = S.jobs = S.notices = S.members = S.notifs = S.chatQs = [];
+  S.biz = S.jobs = S.notices = S.members = S.notifs = S.chatQs = S.reqIn = S.reqOut = [];
   if (!user) { S.ready = true; emit(); return; }
 
   const [mSnap, aSnap] = await Promise.all([
@@ -64,6 +66,9 @@ function subscribeContent() {
   // 회원은 연결된 사업체만 받는다(미연결 업체는 규칙상 관리자·본인만 읽기 가능). 관리자는 전체
   const bizQ = S.isAdmin ? col(C.biz) : fs.query(col(C.biz), fs.where("ownerUid", "!=", null));
   unsubs.push(fs.onSnapshot(bizQ, (s) => { S.biz = snapList(s); emit(); }, err));
+  const me = myUid();
+  unsubs.push(fs.onSnapshot(fs.query(col(C.reqs), fs.where("seekerUid", "==", me)), (s) => { S.reqIn = snapList(s); emit(); }, err));
+  unsubs.push(fs.onSnapshot(fs.query(col(C.reqs), fs.where("fromUid", "==", me)), (s) => { S.reqOut = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(col(C.jobs), (s) => { S.jobs = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(col(C.notices), (s) => { S.notices = snapList(s); emit(); }, err));
 }
@@ -168,23 +173,45 @@ export async function claimBiz(list) {
 }
 
 // ── 구인구직 ───────────────────────────
+// 구직 글 작성자 이름은 저장할 때부터 가린다(김○○). 화면에서만 가리면 개발자 도구로 보인다
+export const maskName = (n) => { const c = Array.from((n || "").trim()); return (c[0] || "회") + "○".repeat(Math.max(1, c.length - 1)); };
 export async function saveJob(id, data) {
   const m = S.member || {};
+  const authorName = data.kind === "seek" ? maskName(m.name) : m.name || "관리자";
   if (id) {
-    // 수정 시 연락처 공개를 끈 경우 저장된 번호를 지운다
-    const upd = { ...data, updatedAt: nowIso() };
-    if (!data.contactPhone) upd.contactPhone = fs.deleteField();
+    // v1 시절 구직 글에 있던 연락처 칸은 수정할 때 지운다(지금은 연락 요청 방식)
+    const upd = { ...data, updatedAt: nowIso(), contactPhone: fs.deleteField() };
+    if (data.kind === "seek") upd.authorName = authorName;
     await fs.updateDoc(ref(C.jobs, id), upd); return id;
   }
   const now = Date.now();
   const r = await fs.addDoc(col(C.jobs), {
-    ...data, ownerUid: myUid(), authorName: m.name || "관리자", authorChurch: m.church || "",
+    ...data, ownerUid: myUid(), authorName, authorChurch: m.church || "",
     createdAt: new Date(now).toISOString(),
     expiresAt: new Date(now + JOB_DAYS * 86400000).toISOString(),
   });
   return r.id;
 }
 export const deleteJob = (id) => fs.deleteDoc(ref(C.jobs, id));
+
+// ── 구직 연락 요청 ─────────────────────
+// 사업체 회원이 구직 글에 연락을 요청 → 구직자 마이페이지에 알림. 요청자 이름·사업체·번호가 구직자에게 전달된다
+export async function sendContactRequest(job, biz, message) {
+  const m = S.member;
+  await fs.setDoc(ref(C.reqs, `${job.id}_${myUid()}`), {
+    jobId: job.id, jobTitle: job.title, seekerUid: job.ownerUid, bizId: biz.id, bizName: biz.name,
+    fromUid: myUid(), fromName: m.name, fromRole: m.role || "", fromChurch: m.church || "", fromPhone: m.phone,
+    message: (message || "").slice(0, 300), read: false, createdAt: nowIso(),
+  });
+}
+export async function markReqsRead() {
+  const unread = S.reqIn.filter((r) => !r.read);
+  if (!unread.length) return;
+  const b = fs.writeBatch(db);
+  unread.forEach((r) => b.update(ref(C.reqs, r.id), { read: true }));
+  await b.commit().catch(() => {});
+}
+export const deleteReq = (id) => fs.deleteDoc(ref(C.reqs, id));
 
 // ── 공지 ───────────────────────────────
 export async function saveNotice(id, data) {
