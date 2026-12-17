@@ -24,20 +24,20 @@ export const ROLES = ['성도','집사','안수집사','권사','장로','전도
 
 // 업종 대분류 14개 (v1과 동일, 휴양관은 독립 업종)
 export const CATS = [
-  { key: '식음료',      emoji: '🍽️', color: '#E8590C' },
-  { key: '쇼핑/유통',   emoji: '🛍️', color: '#D6336C' },
-  { key: '의료/건강',   emoji: '🏥', color: '#1C7ED6' },
-  { key: '교육',        emoji: '🎓', color: '#7048E8' },
-  { key: '생활/서비스', emoji: '🏠', color: '#0CA678' },
-  { key: '자동차/운수', emoji: '🚗', color: '#495057' },
-  { key: '건설/시설',   emoji: '🏗️', color: '#F08C00' },
-  { key: '비즈니스',    emoji: '💼', color: '#364FC7' },
-  { key: 'IT/정보통신', emoji: '💻', color: '#1098AD' },
-  { key: '농수산',      emoji: '🌾', color: '#5C940D' },
-  { key: '여가/숙박',   emoji: '🏨', color: '#AE3EC9' },
-  { key: '휴양관',      emoji: '🏖️', color: '#0B7285' },
-  { key: '지교회',      emoji: '⛪', color: '#C8185A' },
-  { key: '기타',        emoji: '📦', color: '#868E96' },
+  { key: '식음료',      emoji: '🍽️', color: '#C27A52' },
+  { key: '쇼핑/유통',   emoji: '🛍️', color: '#B5677F' },
+  { key: '의료/건강',   emoji: '🏥', color: '#5A84A6' },
+  { key: '교육',        emoji: '🎓', color: '#7C6FAA' },
+  { key: '생활/서비스', emoji: '🏠', color: '#5B9381' },
+  { key: '자동차/운수', emoji: '🚗', color: '#6A7177' },
+  { key: '건설/시설',   emoji: '🏗️', color: '#C29550' },
+  { key: '비즈니스',    emoji: '💼', color: '#596A99' },
+  { key: 'IT/정보통신', emoji: '💻', color: '#4F8F9C' },
+  { key: '농수산',      emoji: '🌾', color: '#7A9152' },
+  { key: '여가/숙박',   emoji: '🏨', color: '#9469A3' },
+  { key: '휴양관',      emoji: '🏖️', color: '#4F878B' },
+  { key: '지교회',      emoji: '⛪', color: '#D9798F' },
+  { key: '기타',        emoji: '📦', color: '#8B9095' },
 ];
 export const CAT_MAP = Object.fromEntries(CATS.map(c => [c.key, c]));
 

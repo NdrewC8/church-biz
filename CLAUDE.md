@@ -15,7 +15,7 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 | 경로 | 역할 |
 |------|------|
 | index.html | 앱 껍데기(헤더·탭바·CSP) |
-| css/app.css | 디자인 토큰(핑크 #C8185A, 라이트/다크, 큰 글씨 `html.fs-lg`) |
+| css/app.css | 디자인 토큰(로즈 핑크 + 더스티 하늘색, 라이트/다크, 큰 글씨 `html.fs-lg`) |
 | js/config.js | Firebase 웹 설정, API 주소, 교회 36곳, 직분, 업종 14개, 약관 문구 |
 | js/fb.js | Firebase 초기화, 컬렉션 이름(`C`). localhost `?emu=1` 이면 에뮬레이터 연결 |
 | js/store.js | 상태 `S`, 실시간 구독, 문서 단위 CRUD |
@@ -66,7 +66,9 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 - v1 세부업종 → 대분류 변환표는 tools/migrate_v1_to_v2.py `CAT_MIGRATE` 에만 있음(앱에는 없음).
 
 ## 브랜드
-- 메인 `#C8185A`(`--p`), 연핑크 `#fce8f0`(`--pl`), 강조 `#E8194B`(`--ac`). 다크 모드는 `prefers-color-scheme` 자동.
+- 색상은 원색을 피한 차분한 톤. 글자·링크·탭 강조 `#B4566E`(`--p`), 메인 버튼 `#D9798F`(`--btn`: 등록·매장 전화·채팅·선택 칩),
+  보조 버튼 `#6F95AD`(`--btn2`: 휴대폰 전화), 연핑크 바탕 `#F9E4E9`(`--pl`). 색은 css/app.css 변수로만 바꾸고 직접 색 코드를 쓰지 않는다.
+- 업종 색(js/config.js `CATS`)도 채도를 낮춘 색. 다크 모드는 `prefers-color-scheme` 자동.
 
 ## 배포 / 캐시
 1. 수정 후 `sw.js` 의 `VERSION` 과 index.html 의 `?v=` 를 올린다(같은 값 권장).
