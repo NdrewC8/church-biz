@@ -1,7 +1,7 @@
 // 관리자: 통계 · 회원(이용 정지) · 사업체 · CSV 미리 등록 · 챗봇 답변 · 백업
 // 가입은 승인 없이 바로 이용. 가짜 가입은 매일 텔레그램 가입자 명단으로 확인 후 '이용 정지'.
 import {
-  S, setBlocked, markNotifsRead, answerChatQ, dismissChatQ, importBizRows, exportAll, deleteBiz, activeJobs, jobExpired, deleteJob,
+  S, setBlocked, markNotifsRead, answerChatQ, dismissChatQ, importBizRows, exportAll, deleteBiz, transferBiz, activeJobs, jobExpired, deleteJob,
 } from "../store.js";
 import { api } from "../auth.js";
 import { CATS, CAT_MAP } from "../config.js";
@@ -153,23 +153,24 @@ function memberMenu(m) {
 function biz(body) {
   const f = biz.f || (biz.f = { q: "", show: "linked" });
   const q = f.q.toLowerCase();
-  const list = S.biz.filter((b) => (f.show === "linked" ? b.ownerUid : !b.ownerUid))
+  const list = S.biz.filter((b) => (f.show === "linked" ? b.ownerUid && !b.recommended : f.show === "rec" ? b.recommended : !b.ownerUid))
     .filter((b) => !q || [b.name, b.cat, b.ownerName, b.addr, b.claimPhone, b.mobile].join(" ").toLowerCase().includes(q))
     .sort((a, b) => koSort(a.name, b.name));
   body.innerHTML = `
     <input class="input" id="bq" type="search" placeholder="업체명, 업종, 대표, 번호" value="${esc(f.q)}">
     <div class="filter-row">
-      <select class="select" id="bshow"><option value="linked">회원 연결됨</option><option value="un" ${f.show === "un" ? "selected" : ""}>미연결 (가입 대기)</option></select>
+      <select class="select" id="bshow"><option value="linked">회원 연결됨</option><option value="rec" ${f.show === "rec" ? "selected" : ""}>⭐ 추천 업소</option><option value="un" ${f.show === "un" ? "selected" : ""}>미연결 (가입 대기)</option></select>
       <button class="btn sm primary" id="badd">+ 등록</button>
     </div>
     <div class="count">${list.length}곳 ${f.show === "un" ? "· 해당 번호로 가입하면 본인이 연결할 수 있어요" : ""}</div>
     <div class="card" id="blist">${list.map((b) => `
       <div class="row-item">
         <div class="grow"><b>${CAT_MAP[b.cat]?.emoji || "🏪"} ${esc(b.name)}</b>
-          <div class="sub">${esc(b.cat)} · ${esc(b.ownerName || "-")} ${b.claimPhone ? "· 연결대기 " + esc(formatPhone(b.claimPhone)) : ""}</div></div>
+          <div class="sub">${esc(b.cat)} · ${b.recommended ? "⭐ " + esc(b.recommendBy || "") + " 추천" : esc(b.ownerName || "-")} ${b.claimPhone ? "· 연결대기 " + esc(formatPhone(b.claimPhone)) : ""}</div></div>
         <div class="row-actions">
           <button class="btn sm ghost" data-view="${esc(b.id)}">보기</button>
           <button class="btn sm ghost" data-edit="${esc(b.id)}">수정</button>
+          ${b.recommended || !b.ownerUid ? `<button class="btn sm ghost" data-xfer="${esc(b.id)}">소유자 넘기기</button>` : ""}
           <button class="btn sm ghost" data-del="${esc(b.id)}" style="color:var(--danger)">삭제</button>
         </div>
       </div>`).join("") || '<div class="empty">없어요</div>'}</div>`;
@@ -179,6 +180,8 @@ function biz(body) {
   $("#badd", body).onclick = () => openBizForm();
   $("#blist", body).onclick = async (e) => {
     const v = e.target.closest("[data-view]"), ed = e.target.closest("[data-edit]"), d = e.target.closest("[data-del]");
+    const xf = e.target.closest("[data-xfer]");
+    if (xf) return transferSheet(S.biz.find((b) => b.id === xf.dataset.xfer));
     if (v) go("biz/" + v.dataset.view);
     if (ed) openBizForm(S.biz.find((b) => b.id === ed.dataset.edit));
     if (d) {
@@ -187,6 +190,30 @@ function biz(body) {
         try { await deleteBiz(b); toast("삭제했어요"); } catch { toast("삭제하지 못했어요"); }
       }
     }
+  };
+}
+
+// 추천 업소·미연결 업체를 실제 사장님(가입 회원) 계정으로 넘김
+function transferSheet(b) {
+  const bd = openSheet(`
+    <p><b>${esc(b.name)}</b>을(를) 사장님 계정으로 넘겨요.<br>넘긴 뒤에는 사장님이 직접 수정하고 구인 글을 올릴 수 있어요.</p>
+    <div class="field"><label class="label" for="xPhone">사장님 휴대폰 번호 (가입한 번호)</label>
+      <input class="input" id="xPhone" inputmode="tel" placeholder="010-0000-0000"></div>
+    <div id="xWho" class="muted small"></div>
+    <p class="err" id="xErr" role="alert"></p>
+    <button class="btn primary block" id="xGo" disabled>넘기기</button>`, { title: "소유자 넘기기" });
+  let who = null;
+  const inp = $("#xPhone", bd), info = $("#xWho", bd), go_ = $("#xGo", bd);
+  inp.oninput = () => {
+    inp.value = formatPhone(inp.value);
+    who = S.members.find((m) => m.phone === digits(inp.value)) || null;
+    info.textContent = who ? `→ ${who.name} ${who.role} · ${who.church}교회` : digits(inp.value).length >= 10 ? "이 번호로 가입한 회원이 없어요" : "";
+    go_.disabled = !who;
+  };
+  go_.onclick = async () => {
+    if (!who || !(await confirmBox(`'${b.name}'을(를) ${who.name}님에게 넘길까요?${b.recommended ? "\n추천 표시는 사라지고 회원 사업체가 돼요." : ""}`))) return;
+    try { await transferBiz(b, who); closeSheet(); toast("넘겼어요"); }
+    catch { $("#xErr", bd).textContent = "넘기지 못했어요. 다시 시도해 주세요"; }
   };
 }
 

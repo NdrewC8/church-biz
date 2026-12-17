@@ -11,15 +11,16 @@ const F = { q: "", cat: "", church: "", sort: "name", likedOnly: false };
 
 const catOf = (b) => CAT_MAP[b.cat] || CAT_MAP["기타"];
 const ownerLine = (b) =>
-  b.cat === "지교회" ? "" : [b.ownerChurch && `${b.ownerChurch}교회`, b.ownerName, b.ownerRole].filter(Boolean).join(" ");
+  b.recommended ? `⭐ ${(b.recommendBy || "운영자").split(/\s*,\s*/).join("·")} 추천`
+  : b.cat === "지교회" ? "" : [b.ownerChurch && `${b.ownerChurch}교회`, b.ownerName, b.ownerRole].filter(Boolean).join(" ");
 
 function matches(b) {
   if (F.cat && b.cat !== F.cat) return false;
-  if (F.church && !(b.ownerChurch === F.church || (b.addr || "").includes(F.church))) return false;
+  if (F.church && !((!b.recommended && b.ownerChurch === F.church) || (b.addr || "").includes(F.church))) return false;
   if (F.likedOnly && !likes().includes(b.id)) return false;
   if (F.q) {
     const q = F.q.toLowerCase();
-    const blob = [b.name, b.ownerName, b.cat, b.addr, b.desc, b.ownerChurch, ...(b.kw || [])].join(" ").toLowerCase();
+    const blob = [b.name, b.recommended ? b.recommendBy : b.ownerName, b.cat, b.addr, b.desc, b.recommended ? "" : b.ownerChurch, ...(b.kw || [])].join(" ").toLowerCase();
     if (!q.split(/\s+/).every((t) => blob.includes(t))) return false;
   }
   return true;
@@ -35,7 +36,7 @@ export function bizCard(b) {
     <div class="biz-main">
       <span class="cat-badge" style="background:${c.color}">${esc(b.cat)}</span>
       <div class="biz-name">${esc(b.name)}</div>
-      ${ownerLine(b) ? `<div class="biz-owner">${esc(ownerLine(b))}</div>` : ""}
+      ${ownerLine(b) ? `<div class="biz-owner${b.recommended ? " rec" : ""}">${esc(ownerLine(b))}</div>` : ""}
       ${b.addr ? `<div class="biz-addr">📍 ${esc(b.addr)}</div>` : ""}
       ${b.desc ? `<div class="biz-desc">${esc(b.desc)}</div>` : ""}
     </div>
@@ -149,11 +150,11 @@ export const DetailView = {
       return;
     }
     const c = catOf(b);
-    const mine = b.ownerUid === myUid();
+    const mine = b.ownerUid === myUid() && !b.recommended;
     const canEdit = mine || S.isAdmin;
     const liked = likes().includes(b.id);
     const web = safeUrl(b.web);
-    const showMobile = b.mobile && b.mobilePublic !== false;
+    const showMobile = b.mobile && b.mobilePublic !== false && !b.recommended;
     el.innerHTML = `
       <div class="detail-top">
         <button class="icon-btn" data-back aria-label="뒤로">${ICON.back}</button>
@@ -165,7 +166,8 @@ export const DetailView = {
       <div class="card pad">
         <span class="cat-badge" style="background:${c.color}">${c.emoji} ${esc(b.cat)}</span>
         <div class="biz-name" style="font-size:1.3rem">${esc(b.name)}</div>
-        ${ownerLine(b) ? `<div class="biz-owner">${esc(ownerLine(b))}</div>` : ""}
+        ${ownerLine(b) ? `<div class="biz-owner${b.recommended ? " rec" : ""}">${esc(ownerLine(b))}</div>` : ""}
+        ${b.recommended ? `<p class="hint" style="margin:6px 0 0">회원 사업체가 아닌 추천 업소예요. 방문 전에 매장에 직접 확인해 주세요.</p>` : ""}
         <div class="call-row">
           ${showMobile ? `<a class="btn call" href="${telHref(b.mobile)}">${ICON.phone} 휴대폰</a>` : ""}
           ${b.bizPhone ? `<a class="btn call2" href="${telHref(b.bizPhone)}">${ICON.phone} 매장 전화</a>` : ""}
@@ -209,6 +211,8 @@ export const DetailView = {
 export function openBizForm(b = null) {
   if (!b && !isActive()) return toast("이용이 정지된 계정이에요. 오픈채팅으로 문의해 주세요");
   const m = S.member || {};
+  // 추천 업소 표시: 관리자가 새로 등록하거나, 관리자 소유(추천) 업체를 고칠 때만
+  const recOk = S.isAdmin && (!b || b.recommended || b.ownerUid === myUid());
   const photos = []; // {id?, data}
   const bd = openSheet(`
     <form id="bizForm" novalidate>
@@ -218,7 +222,11 @@ export function openBizForm(b = null) {
         <select class="select" id="bCat" required><option value="">선택해 주세요</option>
           ${CATS.map((c) => `<option value="${esc(c.key)}" ${b?.cat === c.key ? "selected" : ""}>${c.emoji} ${esc(c.key)}</option>`).join("")}
         </select></div>
-      <div class="field"><label class="label" for="bMobile">휴대폰<span class="opt">선택</span></label>
+      ${recOk ? `<div class="field rec-box"><label class="check"><input type="checkbox" id="bRec" ${b?.recommended ? "checked" : ""}> ⭐ 추천 업소로 등록 <span class="opt">관리자</span></label>
+        <div id="recWrap" ${b?.recommended ? "" : "hidden"}><input class="input" id="bRecBy" maxlength="60" value="${esc(b?.recommendBy)}" placeholder="예: 변승우 목사님, 김옥경 목사님">
+        <p class="hint">회원이 아닌 사장님의 업소를 추천할 때 써요. 개인 휴대폰은 저장·공개하지 않고 <b>매장 전화</b>만 보여요.
+        사장님이 가입하면 관리자 &gt; 사업체에서 소유자를 넘길 수 있어요.</p></div></div>` : ""}
+      <div class="field" id="mobileField"><label class="label" for="bMobile">휴대폰<span class="opt">선택</span></label>
         <input class="input" id="bMobile" inputmode="tel" value="${esc(formatPhone(b ? b.mobile : m.phone))}">
         <label class="check"><input type="checkbox" id="bMobilePublic" ${b?.mobilePublic === false ? "" : "checked"}> 회원에게 휴대폰 번호 공개</label></div>
       <div class="field"><label class="label" for="bPhone">매장 전화<span class="opt">선택</span></label>
@@ -255,6 +263,9 @@ export function openBizForm(b = null) {
     }
     e.target.value = ""; drawPhotos();
   };
+  const recBox = $("#bRec", bd);
+  const syncRec = () => { const on = !!recBox?.checked; $("#recWrap", bd)?.toggleAttribute("hidden", !on); $("#mobileField", bd).hidden = on; };
+  if (recBox) { recBox.onchange = syncRec; syncRec(); }
   ["#bMobile", "#bPhone"].forEach((s) => $(s, bd).addEventListener("input", (e) => (e.target.value = formatPhone(e.target.value))));
 
   $("#bizForm", bd).onsubmit = async (e) => {
@@ -267,7 +278,13 @@ export function openBizForm(b = null) {
       kw: v("#bKw").split(",").map((x) => x.trim().replace(/^#/, "")).filter(Boolean).slice(0, 10),
     };
     const bad = (s, m) => fieldError(bd, s, m, err);
+    if (recOk) {
+      data.recommended = !!recBox.checked;
+      data.recommendBy = data.recommended ? v("#bRecBy") : "";
+      if (data.recommended) { data.mobile = ""; data.mobilePublic = false; } // 회원 아닌 사장님 휴대폰은 저장하지 않음
+    }
     if (!data.name) return bad("#bName", "업체명을 입력해 주세요");
+    if (data.recommended && !data.recommendBy) return bad("#bRecBy", "추천하신 분을 적어 주세요 (예: 변승우 목사님)");
     if (!data.cat) return bad("#bCat", "업종을 선택해 주세요");
     if (data.mobile && !isMobile(data.mobile)) return bad("#bMobile", "휴대폰 번호 11자리를 확인해 주세요");
     if (data.web && !safeUrl(data.web)) return bad("#bWeb", "홈페이지 주소를 확인해 주세요. 띄어쓰기 없이 'instagram.com/계정'처럼 적어 주세요");
@@ -282,7 +299,7 @@ export function openBizForm(b = null) {
       const id = await saveBiz(b?.id, data);
       deleteMedia(removed);
       toast(b ? "수정했어요" : "등록했어요");
-      closeSheet().then(() => { if (!b) { go("biz/" + id); setTimeout(() => afterFirstBiz(data.name), 400); } });
+      closeSheet().then(() => { if (!b) { go("biz/" + id); if (!data.recommended) setTimeout(() => afterFirstBiz(data.name), 400); } });
       emit();
     } catch (ex) {
       console.error(ex);

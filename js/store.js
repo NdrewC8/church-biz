@@ -84,7 +84,8 @@ export const myUid = () => S.authUser?.uid;
 
 // ── 선택자 ─────────────────────────────
 export const linkedBiz = () => S.biz.filter((b) => b.ownerUid);
-export const myBiz = () => S.biz.filter((b) => b.ownerUid && b.ownerUid === myUid());
+// 추천 업소는 관리자 계정 소유지만 '내 사업체'가 아니다(탈퇴 시 삭제·구인 글 대상에서 제외)
+export const myBiz = () => S.biz.filter((b) => b.ownerUid && b.ownerUid === myUid() && !b.recommended);
 export const bizById = (id) => S.biz.find((b) => b.id === id);
 export const jobExpired = (j) => j.expiresAt && new Date(j.expiresAt).getTime() < Date.now();
 export const activeJobs = () => S.jobs.filter((j) => !jobExpired(j));
@@ -133,6 +134,13 @@ export async function saveBiz(id, data) {
     ownerRole: m.role || "", createdAt: nowIso(),
   });
   return r.id;
+}
+// 관리자: 사업체 소유자를 회원에게 넘김(추천 업소·미연결 업체를 실제 사장님 계정으로)
+export async function transferBiz(b, m) {
+  await fs.updateDoc(ref(C.biz, b.id), {
+    ownerUid: m.id, ownerName: m.name || "", ownerChurch: m.church || "", ownerRole: m.role || "",
+    recommended: false, recommendBy: fs.deleteField(), claimPhone: null, updatedAt: nowIso(),
+  });
 }
 export async function deleteBiz(b) {
   await fs.deleteDoc(ref(C.biz, b.id));

@@ -33,6 +33,12 @@ python tools/migrate_v1_to_v2.py --key service-account.json
 python tools/migrate_v1_to_v2.py --key service-account.json --apply
 ```
 
+v1에서 목록에 보이던 업체 중 회원이 아닌 사장님 업체(목사님·운영자 추천 업소)는 `--recommend "업체명=추천인"` 으로 관리자 계정의 추천 업소로 옮긴다(여러 번 사용 가능). 미리보기와 실행 모두에 같은 옵션을 붙인다.
+
+```bash
+python tools/migrate_v1_to_v2.py --key service-account.json --recommend "강릉당 커피콩빵=변승우 목사님" --apply
+```
+
 - 여러 번 실행해도 계정·사업체가 중복 생성되지 않는다(전환 직전에 한 번 더 실행해 최신 데이터 반영).
 - 여러 번 실행해도 안전하다(이미 옮긴 회원·사진은 중복 생성하지 않고, v2에서 바뀐 비밀번호·찜은 건드리지 않음).
 - 옮긴 회원은 모두 바로 이용 가능 상태(`approved:true`)가 된다. v2에는 가입 승인이 없고, 가짜 회원은 관리자가 '이용 정지'한다.

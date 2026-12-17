@@ -134,6 +134,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--key", required=True, help="Firebase 서비스 계정 키(JSON) 경로")
     ap.add_argument("--apply", action="store_true", help="실제로 쓰기")
+    ap.add_argument("--recommend", action="append", default=[], metavar="업체명=추천인",
+                    help="회원이 아닌 사장님 업체를 관리자 계정의 '추천 업소'로 옮김. 예: --recommend \"강릉당 커피콩빵=변승우 목사님\" (여러 번 사용 가능)")
     ap.add_argument("--purge-v1-passwords", action="store_true", help="v1 data/main 의 평문 비밀번호 삭제 (전환 완료 후)")
     a = ap.parse_args()
 
@@ -166,7 +168,13 @@ def main():
 
     W = a.apply
     report = {"members": 0, "members_weak_pw": 0, "members_skipped": [], "biz_linked": 0, "biz_unclaimed": 0,
-              "jobs": 0, "jobs_expired": 0, "notices": 0, "media": 0}
+              "jobs": 0, "jobs_expired": 0, "notices": 0, "media": 0, "biz_recommended": []}
+    recommend = {}
+    for r in a.recommend:
+        name, _, by = r.partition("=")
+        if not name.strip() or not by.strip():
+            sys.exit(f"--recommend 형식 오류: {r!r} (업체명=추천인)")
+        recommend[name.strip()] = by.strip()[:60]
 
     def put_media(mid, owner_uid, data_url, kind, name=None):
         """문서 ID 를 고정해서 여러 번 실행해도 중복 생성되지 않게 한다"""
@@ -250,6 +258,12 @@ def main():
         owner_uid = phone_to_uid.get(mobile) if visible or mobile in phone_to_uid else None
         if not owner_uid and visible and digits(b.get("ownerPhone")) in phone_to_uid:
             owner_uid = phone_to_uid[digits(b.get("ownerPhone"))]
+        rec_by = recommend.get((b.get("name") or "").strip()) if not owner_uid else None
+        if rec_by:
+            if not admin_uid:
+                sys.exit("추천 업소로 옮기려면 관리자 계정이 필요합니다(관리자 번호 회원이 v1에 있어야 함)")
+            owner_uid = admin_uid
+            mobile = ""  # 회원이 아닌 사장님 휴대폰은 저장하지 않음(매장 전화만 공개)
         om = member_by_phone.get(mobile, {})
         photos = [p for p in (b.get("photos") or []) if isinstance(p, str) and p.startswith("data:image")][:5]
         shrunk = [shrink(p) for p in photos]
@@ -272,9 +286,19 @@ def main():
             "createdAt": ts_iso(b.get("id")), "updatedAt": datetime.now(KST).isoformat(timespec="seconds"),
             "migratedFrom": "v1",
         }
-        report["biz_linked" if owner_uid else "biz_unclaimed"] += 1
+        if rec_by:
+            doc.update({"recommended": True, "recommendBy": rec_by, "mobilePublic": False, "claimPhone": None,
+                        "ownerName": "", "ownerChurch": "", "ownerRole": ""})
+            report["biz_recommended"].append(f"{doc['name']} ({rec_by} 추천)")
+        if not rec_by:
+            report["biz_linked" if owner_uid else "biz_unclaimed"] += 1
         if W:
             db.collection("biz_businesses").document(new_id).set(doc)
+
+    found = {x.rsplit(" (", 1)[0] for x in report["biz_recommended"]}
+    for name in recommend:
+        if name not in found:
+            report["biz_recommended"].append(f"⚠️ '{name}' 을(를) 찾지 못했거나 이미 회원과 연결된 업체예요")
 
     # ── 찜 ──
     likes_by_uid = {}
