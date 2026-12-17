@@ -123,6 +123,8 @@ service cloud.firestore {
           && optStr(d, 'location', 120) && optStr(d, 'deadline', 10)
           // 구직 글에는 연락처를 싣지 않는다(사업체 회원이 '연락 요청'을 보내는 방식)
           && !('contactPhone' in d)
+          // 구인 글: 지원자가 바로 전화할 수 있게 할지(기본은 '지원하기'만)
+          && (!('allowCall' in d) || d.allowCall is bool)
           // 구직 글 작성자 이름은 가려서 저장(김○○)
           && (d.kind != 'seek' || isBizAdmin() || (d.authorName is string && d.authorName.matches('^.○+$')));
       }
@@ -165,6 +167,35 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.seekerUid == uid() && changed().hasOnly(['read']);
       allow delete: if isBizAdmin()
         || (signedIn() && (resource.data.seekerUid == uid() || resource.data.fromUid == uid()));
+    }
+
+    // 구인 지원: 회원 → 구인 글 작성자(사장님). 지원자 이름·교회·번호와 소개가 사장님에게 전달된다
+    // 문서 ID = {jobId}_{지원자uid} 라서 한 글에 한 번만 지원할 수 있다. 내 구직 글을 이력서처럼 함께 보낼 수 있다
+    match /biz_applications/{aid} {
+      function jobOf(id) { return get(/databases/$(database)/documents/biz_jobs/$(id)).data; }
+      allow read: if isBizAdmin()
+        || (signedIn() && (resource.data.ownerUid == uid() || resource.data.fromUid == uid()));
+      allow create: if isActive()
+        && request.resource.data.keys().hasOnly(['jobId','jobTitle','ownerUid','bizId','bizName','fromUid','fromName','fromRole','fromChurch','fromPhone','intro','career','avail','seekJobId','seekJobTitle','read','createdAt'])
+        && aid == request.resource.data.jobId + '_' + uid()
+        && request.resource.data.fromUid == uid()
+        && request.resource.data.fromPhone == me().phone
+        && request.resource.data.fromName == me().name
+        && request.resource.data.read == false
+        && str(request.resource.data.jobTitle, 80) && str(request.resource.data.bizName, 60)
+        && str(request.resource.data.intro, 500) && request.resource.data.intro.size() > 0
+        && optStr(request.resource.data, 'career', 500) && optStr(request.resource.data, 'avail', 200)
+        && request.resource.data.ownerUid != uid()
+        && jobOf(request.resource.data.jobId).kind == 'hire'
+        && jobOf(request.resource.data.jobId).ownerUid == request.resource.data.ownerUid
+        && jobOf(request.resource.data.jobId).bizId == request.resource.data.bizId
+        && (!('seekJobId' in request.resource.data)
+            || (jobOf(request.resource.data.seekJobId).kind == 'seek'
+                && jobOf(request.resource.data.seekJobId).ownerUid == uid()
+                && str(request.resource.data.seekJobTitle, 80)));
+      allow update: if signedIn() && resource.data.ownerUid == uid() && changed().hasOnly(['read']);
+      allow delete: if isBizAdmin()
+        || (signedIn() && (resource.data.ownerUid == uid() || resource.data.fromUid == uid()));
     }
 
     // 설정: shop = 공지 탭 아래 제휴 쇼핑 링크(관리자 저장), shop_status = 서버가 매일 확인한 결과(서버만 씀),

@@ -18,7 +18,9 @@ export const S = {
   shop: null,         // biz_config/shop (관리자가 저장한 쇼핑 링크)
   shopStatus: null,   // biz_config/shop_status (관리자만)
   appLogos: null,     // biz_config/app_logos (지도 앱 로고: naver·kakao·tmap)
-  reqOut: [],         // 내가 보낸 연락 요청
+  reqOut: [],
+  appIn: [],          // 내 구인 글에 받은 지원
+  appOut: [],         // 내가 보낸 지원         // 내가 보낸 연락 요청
 };
 
 const listeners = new Set();
@@ -41,7 +43,7 @@ export async function loadSession(user) {
   S.member = null;
   S.isAdmin = false;
   S.jobsReady = false;
-  S.biz = S.jobs = S.notices = S.members = S.notifs = S.chatQs = S.reqIn = S.reqOut = [];
+  S.biz = S.jobs = S.notices = S.members = S.notifs = S.chatQs = S.reqIn = S.reqOut = S.appIn = S.appOut = [];
   S.shop = S.shopStatus = S.appLogos = null;
   if (!user) { S.ready = true; emit(); return; }
 
@@ -74,6 +76,8 @@ function subscribeContent() {
   const me = myUid();
   unsubs.push(fs.onSnapshot(fs.query(col(C.reqs), fs.where("seekerUid", "==", me)), (s) => { S.reqIn = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(fs.query(col(C.reqs), fs.where("fromUid", "==", me)), (s) => { S.reqOut = snapList(s); emit(); }, err));
+  unsubs.push(fs.onSnapshot(fs.query(col(C.apps), fs.where("ownerUid", "==", me)), (s) => { S.appIn = snapList(s); emit(); }, err));
+  unsubs.push(fs.onSnapshot(fs.query(col(C.apps), fs.where("fromUid", "==", me)), (s) => { S.appOut = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(col(C.jobs), (s) => { S.jobs = snapList(s); S.jobsReady = true; emit(); }, err));
   unsubs.push(fs.onSnapshot(col(C.notices), (s) => { S.notices = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(ref(C.config, "shop"), (s) => { S.shop = s.exists() ? s.data() : null; emit(); }, err));
@@ -220,6 +224,28 @@ export async function markReqsRead() {
   await b.commit().catch(() => {});
 }
 export const deleteReq = (id) => fs.deleteDoc(ref(C.reqs, id));
+
+// ── 구인 지원 ──────────────────────────
+// 회원이 구인 글에 지원 → 사장님 마이페이지에 알림. 지원자 이름·교회·번호와 소개가 사장님에게 전달된다
+export async function sendApplication(job, biz, { intro, career, avail, seekJob }) {
+  const m = S.member;
+  const d = {
+    jobId: job.id, jobTitle: job.title, ownerUid: job.ownerUid, bizId: job.bizId, bizName: (biz?.name || "사업체").slice(0, 60),
+    fromUid: myUid(), fromName: m.name, fromRole: m.role || "", fromChurch: m.church || "", fromPhone: m.phone,
+    intro: intro.slice(0, 500), career: (career || "").slice(0, 500), avail: (avail || "").slice(0, 200),
+    read: false, createdAt: nowIso(),
+  };
+  if (seekJob) { d.seekJobId = seekJob.id; d.seekJobTitle = seekJob.title; }
+  await fs.setDoc(ref(C.apps, `${job.id}_${myUid()}`), d);
+}
+export async function markAppsRead() {
+  const unread = S.appIn.filter((r) => !r.read);
+  if (!unread.length) return;
+  const b = fs.writeBatch(db);
+  unread.forEach((r) => b.update(ref(C.apps, r.id), { read: true }));
+  await b.commit().catch(() => {});
+}
+export const deleteApp = (id) => fs.deleteDoc(ref(C.apps, id));
 
 // ── 제휴 쇼핑 링크 ─────────────────────
 export const shopLinks = () => (S.shop?.links?.length ? S.shop.links : SHOP_LINKS);

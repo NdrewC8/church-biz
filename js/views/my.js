@@ -1,5 +1,5 @@
 // 로그인 · 가입 · 마이페이지
-import { S, myBiz, likes, bizById, isActive, updateMyProfile, findClaimable, claimBiz, deleteBiz, deleteJob, deleteMedia, markReqsRead, deleteReq } from "../store.js";
+import { S, myBiz, likes, bizById, isActive, updateMyProfile, findClaimable, claimBiz, deleteBiz, deleteJob, deleteMedia, markReqsRead, deleteReq, markAppsRead, deleteApp } from "../store.js";
 import { login, join, logout, changePassword, withdraw, checkPassword, authMsg, createProfile } from "../auth.js";
 import { CHURCHES, ROLES, TERMS, KAKAO_OPENCHAT } from "../config.js";
 import { $, $$, esc, nl2br, formatPhone, digits, isMobile, toast, openSheet, closeSheet, confirmBox, fieldError, ICON, telHref, ago } from "../util.js";
@@ -229,6 +229,7 @@ function openWithdraw() {
         for (const b of myBiz()) await deleteBiz(b);
         for (const j of S.jobs.filter((x) => x.ownerUid === m.id)) await deleteJob(j.id).catch(() => {});
         for (const r of [...S.reqIn, ...S.reqOut]) await deleteReq(r.id).catch(() => {});
+        for (const r of [...S.appIn, ...S.appOut]) await deleteApp(r.id).catch(() => {});
       });
       closeSheet(); toast("탈퇴가 완료되었어요. 그동안 감사했습니다.");
     } catch (ex) { err.textContent = authMsg(ex); $("#wBtn", bd).disabled = false; }
@@ -245,6 +246,29 @@ function profileFixHtml() {
       ${termsHtml()}
       <p class="err" id="fErr"></p><button class="btn primary block">완료</button>
     </form><button class="link-btn" data-logout style="margin-top:10px">로그아웃</button></div>`;
+}
+
+// 내 구인 글에 받은 지원
+function appHtml() {
+  if (!S.appIn.length) return "";
+  const list = [...S.appIn].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  return `
+    <h2 class="h2">📨 받은 지원 <span class="muted small">${list.length}건</span></h2>
+    <p class="hint" style="margin-top:-4px">내 구인 글에 온 지원서예요. 소개를 보고 마음에 드는 분께 연락해 주세요.</p>
+    <div class="stack" id="apps">${list.map((r) => `
+      <div class="card pad rq-card${r.read ? "" : " unread"}">
+        <div style="font-weight:700">${r.read ? "" : '<span class="dot" aria-label="새 지원"></span>'}🙋 ${esc(r.fromName)} ${esc(r.fromRole)}</div>
+        <div class="muted small">${r.fromChurch ? esc(r.fromChurch) + "교회 · " : ""}${esc(ago(r.createdAt))}</div>
+        <div class="small" style="margin-top:4px">지원한 글: ${esc(r.jobTitle)}</div>
+        <div class="req-msg"><b class="small">소개</b><br>${nl2br(r.intro)}</div>
+        ${r.career ? `<div class="req-msg"><b class="small">경력·자격</b><br>${nl2br(r.career)}</div>` : ""}
+        ${r.avail ? `<div class="req-msg"><b class="small">가능한 요일·시간</b><br>${nl2br(r.avail)}</div>` : ""}
+        <a class="btn block call" style="margin-top:10px" href="${telHref(r.fromPhone)}">${ICON.phone} ${esc(formatPhone(r.fromPhone))} 전화하기</a>
+        <div class="btn-row" style="margin-top:8px">
+          ${r.seekJobId ? `<button class="btn sm soft" data-aseek="${esc(r.seekJobId)}">구직 글 보기</button>` : ""}
+          <button class="btn sm ghost" data-adel="${esc(r.id)}">지우기</button>
+        </div>
+      </div>`).join("")}</div>`;
 }
 
 // 내 구직 글에 받은 연락 요청
@@ -306,6 +330,7 @@ export const MyView = {
       </div>
       ${!isActive() ? `<div class="notice-box" style="margin-top:10px">운영자가 이 계정의 이용을 정지했어요. 사업체 등록과 글쓰기를 할 수 없어요. 오픈채팅으로 문의해 주세요.</div>` : ""}
 
+      ${appHtml()}
       ${reqHtml()}
       <h2 class="h2">내 사업체 ${isActive() ? `<button class="btn sm soft" data-addbiz>${ICON.plus} 등록</button>` : ""}</h2>
       <div class="biz-list" id="mine">${mine.length ? mine.map(bizCard).join("") : `<div class="card pad muted small">등록한 사업체가 없어요</div>`}</div>
@@ -330,6 +355,12 @@ export const MyView = {
       const del = e.target.closest("[data-rdel]");
       if (del && (await confirmBox("이 연락 요청을 지울까요?", { ok: "지우기", danger: true }))) { try { await deleteReq(del.dataset.rdel); } catch { toast("지우지 못했어요"); } }
     });
+    $("#apps", el)?.addEventListener("click", async (e) => {
+      const sk = e.target.closest("[data-aseek]"); if (sk) return go("jobs/" + sk.dataset.aseek);
+      const del = e.target.closest("[data-adel]");
+      if (del && (await confirmBox("이 지원서를 지울까요?", { ok: "지우기", danger: true }))) { try { await deleteApp(del.dataset.adel); } catch { toast("지우지 못했어요"); } }
+    });
+    if (S.appIn.some((r) => !r.read)) setTimeout(markAppsRead, 1500);
     // 화면에 보여 준 요청은 읽음 처리(탭 배지 해제)
     if (S.reqIn.some((r) => !r.read)) setTimeout(markReqsRead, 1500);
     $$("[data-pw]", el).forEach((b) => (b.onclick = () => openChangePw()));
