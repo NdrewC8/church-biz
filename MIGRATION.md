@@ -35,6 +35,7 @@ python tools/migrate_v1_to_v2.py --key service-account.json --apply
 
 - 여러 번 실행해도 계정·사업체가 중복 생성되지 않는다(전환 직전에 한 번 더 실행해 최신 데이터 반영).
 - 여러 번 실행해도 안전하다(이미 옮긴 회원·사진은 중복 생성하지 않고, v2에서 바뀐 비밀번호·찜은 건드리지 않음).
+- 옮긴 회원은 모두 바로 이용 가능 상태(`approved:true`)가 된다. v2에는 가입 승인이 없고, 가짜 회원은 관리자가 '이용 정지'한다.
 - v1 비밀번호가 비어 있던 회원은 임의 비밀번호로 만들어지므로 관리자 > 회원 > ⋯ > 임시 비밀번호 발급이 필요하다(출력의 건너뜀 목록에 표시).
 - 실행 폴더에 `v1_backup_날짜.json` 이 생긴다. **평문 비밀번호가 들어 있으니** 안전한 곳에 보관하고, 전환이 끝나면 삭제한다.
 
@@ -73,6 +74,23 @@ curl -s https://ssbi.kr/biznet/health
 ```bash
 /root/biznet_api/venv/bin/python /root/biznet_api/notify.py
 ```
+
+매일 가입자 명단(가짜 회원 검수용) 타이머 설치 — 먼저 보내지 않고 내용만 확인:
+
+```bash
+cd /root/biznet_api && ./venv/bin/python daily_signups.py --print
+```
+
+```bash
+cp /root/biznet_api/biznet-daily.service /root/biznet_api/biznet-daily.timer /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now biznet-daily.timer
+```
+
+```bash
+systemctl list-timers biznet-daily.timer && systemctl start biznet-daily.service && journalctl -u biznet-daily -n 20 --no-pager
+```
+
+매일 09:00(KST)에 최근 24시간 가입자 명단(이름·번호·교회·직분·사업체, ⚠️ 의심 표시)과 CSV 파일이 텔레그램으로 온다.
+명단 CSV에는 휴대폰 번호가 들어 있으니, 운영자 텔레그램 대화방에 다른 사람을 초대하지 않는다.
 
 ## ④ v2 공개 (main 머지)
 `claude/v2-rebuild` 브랜치를 main 에 머지하면 beloved-biz.kr 이 v2로 바뀐다.

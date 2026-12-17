@@ -28,7 +28,7 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 | sw.js | 앱 껍데기 네트워크 우선 + 이미지·글꼴 조각 캐시 우선. Firebase·API 응답은 캐시하지 않음 |
 | church_biz_app.html | v1 주소 → `./` 로 넘기는 리다이렉트 (설치된 v1 PWA 대비, 지우지 말 것) |
 | firestore.rules | 전체 규칙 (Biz-net v2 + v1 전환기간 + 매매주) |
-| server/ | biznet_api.py(Flask), notify.py(텔레그램), systemd·nginx 설정, .env.example |
+| server/ | biznet_api.py(Flask), notify.py(텔레그램), daily_signups.py(매일 가입자 명단), systemd·nginx 설정, .env.example |
 | tools/migrate_v1_to_v2.py | v1 → v2 데이터 이전 (기본 미리보기, `--apply` 로 실행) |
 
 ## 로그인·보안 구조
@@ -46,16 +46,21 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 ## Firestore 구조 (문서 단위, 규칙으로 접근 제어)
 | 컬렉션 | 내용 | 읽기 | 쓰기 |
 |---|---|---|---|
-| biz_members/{uid} | name, phone(숫자), church, role, no, approved, likes[], consent{}, mustChangePw | 본인·관리자 | 본인(승인·번호 제외)·관리자 |
+| biz_members/{uid} | name, phone(숫자), church, role, no, approved(가입 시 true, false=이용 정지), likes[], consent{}, mustChangePw | 본인·관리자 | 본인(approved·번호 제외)·관리자 |
+| biz_blocked/{phone} | 이용 정지 번호 (이 번호로는 재가입 불가) | 관리자 | 관리자 |
 | biz_admins/{uid} | 관리자 표시 | 본인 | 없음(콘솔) |
-| biz_businesses/{id} | name, cat, ownerUid, ownerName/Church/Role, mobile, mobilePublic, bizPhone, addr, desc, web, regNo, kw[], images[mediaId], thumb, claimPhone | 회원 | 승인회원(본인 것)·관리자 |
-| biz_jobs/{id} | kind(hire/seek), title, duty, qual, pref, cond, type, salary, location, deadline, bizId, ownerUid, expiresAt | 회원 | 승인회원·관리자. hire 는 본인 사업체만 |
+| biz_businesses/{id} | name, cat, ownerUid, ownerName/Church/Role, mobile, mobilePublic, bizPhone, addr, desc, web, regNo, kw[], images[mediaId], thumb, claimPhone | 회원 | 활성 회원(본인 것)·관리자 |
+| biz_jobs/{id} | kind(hire/seek), title, duty, qual, pref, cond, type, salary, location, deadline, bizId, ownerUid, expiresAt | 회원 | 활성 회원·관리자. hire 는 본인 사업체만, contactPhone 은 seek 글에 본인 번호만 |
 | biz_notices/{id} | title, content, pinned, images[], files[{id,name,size,type}], link{label,url} | 회원 | 관리자 |
-| biz_media/{id} | data(data URL, <1MB), ownerUid, kind | 회원 | 승인회원 생성, 본인·관리자 삭제 |
+| biz_media/{id} | data(data URL, <1MB), ownerUid, kind | 회원 | 활성 회원 생성, 본인·관리자 삭제 |
 | biz_notifications | 신규 가입 알림 (전화번호 없음) | 관리자 | 가입자 본인 생성 |
 | biz_chat_questions / biz_chat_qa | 챗봇 확인요청 질문 / 운영자 답변(FAQ) | 관리자 | 서버 / 관리자 |
 | data/*, notifications | **v1 데이터 (전환 기간만 열려 있음)** | | |
 
+- **가입 승인 없음**: 가입하면 바로 이용(`approved:true`). 가짜 회원은 관리자 > 회원 > '이용 정지'
+  → `approved:false` + `biz_blocked/{번호}` 생성(`store.setBlocked`). 규칙의 `isActive()` 가 글쓰기를 막고, 같은 번호 재가입도 막힘.
+- 가입자 검수: `server/daily_signups.py` 가 매일 09:00(KST) 최근 24시간 가입자 명단(번호 포함 CSV)을 운영자 텔레그램으로 보냄.
+  이상한 이름·번호 패턴·동명이인·사업체 과다 등록은 ⚠️ 표시. systemd 타이머 `biznet-daily.timer`.
 - 사업체 연결: 관리자 CSV 업로드나 v1 이전으로 생긴 "미연결" 업체(`ownerUid:null, claimPhone`)는
   같은 번호로 가입한 회원이 마이페이지에서 연결 (규칙이 번호 일치를 확인).
 - 사업체 삭제 시 사진(biz_media)과 그 업체 구인글도 함께 삭제 (`store.deleteBiz`).
@@ -79,13 +84,16 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 2. 새 JS 파일을 추가하면 `sw.js` 의 `SHELL_FILES` 에도 추가(오프라인 실행용).
 3. 규칙 변경: `firebase deploy --only firestore:rules` (이 저장소 루트에서. 매매주 규칙 포함 여부 확인!)
 4. 서버 변경: server/ 파일을 ssbi 서버 `/root/biznet_api/` 에 올리고 `systemctl restart biznet-api`.
+   (daily_signups.py 는 타이머가 매번 새로 실행하므로 재시작 불필요)
 5. 흐름: 브랜치에서 작업 → 에뮬레이터 테스트 → main 머지 → beloved-biz.kr 반영.
 
 ## 로컬 테스트 (운영 데이터 안 건드림)
 - `firebase emulators:start --only firestore,auth --project church-biz` + `python3 -m http.server 8000`
   → http://127.0.0.1:8000/?emu=1
 - 관리자 만들기(에뮬레이터): Firestore 에뮬레이터 REST 에 `Authorization: Bearer owner` 로 `biz_admins/{uid}` 생성.
-- 규칙 테스트: @firebase/rules-unit-testing 으로 회원/승인/관리자/비회원 케이스 확인(2026-12 기준 42개 통과).
+- 규칙 테스트: @firebase/rules-unit-testing 으로 회원/이용 정지/관리자/비회원 케이스 확인(2026-12 기준 48개 통과).
+- 일일 명단 미리보기: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 python3 server/daily_signups.py --print` (텔레그램 발송 안 함).
+- 시트(`openSheet`)는 history 로 닫힌다. 시트를 닫고 화면을 옮길 땐 `closeSheet().then(() => go(...))` 처럼 닫힘을 기다릴 것.
 
 ## 남은 일 / 주의
 - v1 → v2 전환 절차(규칙 배포 → 이전 스크립트 → main 머지 → v1 data 잠금 → 평문 비번 삭제)는 MIGRATION.md.

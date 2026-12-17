@@ -29,12 +29,18 @@ service cloud.firestore {
     function isMember() {
       return signedIn() && exists(/databases/$(database)/documents/biz_members/$(uid()));
     }
-    function isApproved() {
+    // 가입하면 바로 이용 가능. approved == false 는 관리자가 '이용 정지'한 회원
+    function isActive() {
       return isBizAdmin() || (isMember() && me().approved == true);
     }
     function str(v, max) { return v is string && v.size() <= max; }
     function optStr(d, k, max) { return !(k in d) || str(d[k], max); }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // 이용 정지된 휴대폰 번호(문서 ID = 숫자 번호). 관리자만
+    match /biz_blocked/{phone} {
+      allow read, write: if isBizAdmin();
+    }
 
     // 관리자 목록: 콘솔/이전 스크립트로만 만든다. 클라이언트는 자기 문서 존재 여부만 확인.
     match /biz_admins/{adminUid} {
@@ -46,9 +52,10 @@ service cloud.firestore {
     match /biz_members/{memberUid} {
       allow read: if signedIn() && (uid() == memberUid || isBizAdmin());
 
-      // 가입: 본인 문서만, 승인 상태는 항상 false 로 시작
+      // 가입: 본인 문서만, 바로 이용 가능(approved true). 이용 정지된 번호는 다시 가입할 수 없다
       allow create: if signedIn() && uid() == memberUid
-        && request.resource.data.approved == false
+        && request.resource.data.approved == true
+        && !exists(/databases/$(database)/documents/biz_blocked/$(request.resource.data.phone))
         && request.resource.data.keys().hasOnly(
              ['name','phone','church','role','no','approved','consent','likes','createdAt','updatedAt','mustChangePw'])
         && str(request.resource.data.name, 30)
@@ -58,7 +65,7 @@ service cloud.firestore {
         && str(request.resource.data.role, 20)
         && request.resource.data.consent.privacy is string;
 
-      // 본인 수정: 승인 상태·전화번호(로그인 ID)는 못 바꾼다
+      // 본인 수정: 이용 상태·전화번호(로그인 ID)는 못 바꾼다
       allow update: if signedIn() && (
         isBizAdmin() ||
         (uid() == memberUid
@@ -87,9 +94,9 @@ service cloud.firestore {
       allow read: if isMember() || isBizAdmin();
       allow create: if validBiz(request.resource.data) && (
         isBizAdmin()   // 관리자: CSV 업로드로 미연결(ownerUid=null) 업체도 등록 가능
-        || (isApproved() && request.resource.data.ownerUid == uid()));
+        || (isActive() && request.resource.data.ownerUid == uid()));
       allow update: if isBizAdmin()
-        || (isApproved() && resource.data.ownerUid == uid()
+        || (isActive() && resource.data.ownerUid == uid()
             && request.resource.data.ownerUid == uid()
             && validBiz(request.resource.data))
         // 미리 등록된 업체 연결: 가입한 본인 전화번호와 같을 때만 소유자 지정 가능
@@ -97,7 +104,7 @@ service cloud.firestore {
             && resource.data.claimPhone == me().phone
             && request.resource.data.ownerUid == uid()
             && changed().hasOnly(['ownerUid','ownerName','ownerChurch','ownerRole','claimPhone','updatedAt']));
-      allow delete: if isBizAdmin() || (isApproved() && resource.data.ownerUid == uid());
+      allow delete: if isBizAdmin() || (isActive() && resource.data.ownerUid == uid());
     }
 
     // 구인구직
@@ -107,7 +114,9 @@ service cloud.firestore {
           && optStr(d, 'duty', 2000) && optStr(d, 'qual', 2000)
           && optStr(d, 'pref', 2000) && optStr(d, 'cond', 2000)
           && optStr(d, 'type', 20) && optStr(d, 'salary', 80)
-          && optStr(d, 'location', 120) && optStr(d, 'deadline', 10);
+          && optStr(d, 'location', 120) && optStr(d, 'deadline', 10)
+          // 구직 글의 연락처는 작성자 본인 번호만, 본인이 공개를 선택한 경우에만
+          && (!('contactPhone' in d) || (d.kind == 'seek' && (isBizAdmin() || d.contactPhone == me().phone)));
       }
       allow read: if isMember() || isBizAdmin();
       // 구인(hire)은 본인 사업체 이름으로만 올릴 수 있다 (관리자는 예외)
@@ -115,13 +124,13 @@ service cloud.firestore {
         return bizId is string
           && get(/databases/$(database)/documents/biz_businesses/$(bizId)).data.ownerUid == uid();
       }
-      allow create: if isApproved() && request.resource.data.ownerUid == uid()
+      allow create: if isActive() && request.resource.data.ownerUid == uid()
         && validJob(request.resource.data)
         && (request.resource.data.kind == 'seek' || isBizAdmin() || ownsBiz(request.resource.data.bizId));
       allow update: if isBizAdmin()
-        || (isApproved() && resource.data.ownerUid == uid()
+        || (isActive() && resource.data.ownerUid == uid()
             && request.resource.data.ownerUid == uid() && validJob(request.resource.data));
-      allow delete: if isBizAdmin() || (isApproved() && resource.data.ownerUid == uid());
+      allow delete: if isBizAdmin() || (isActive() && resource.data.ownerUid == uid());
     }
 
     // 공지: 회원 열람, 관리자 작성
@@ -133,7 +142,7 @@ service cloud.firestore {
     // 이미지·첨부파일 (data URL, 문서 하나에 한 개, 약 700KB 이하. 이미지는 앱에서 축소 후 저장)
     match /biz_media/{mediaId} {
       allow read: if isMember() || isBizAdmin();
-      allow create: if (isApproved() || isBizAdmin())
+      allow create: if (isActive() || isBizAdmin())
         && request.resource.data.ownerUid == uid()
         && request.resource.data.data is string
         && request.resource.data.data.size() < 1000000

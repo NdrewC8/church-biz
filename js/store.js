@@ -45,10 +45,15 @@ export async function loadSession(user) {
   S.member = mSnap.exists() ? { id: mSnap.id, ...mSnap.data() } : null;
   S.isAdmin = !!aSnap?.exists();
 
+  let contentOn = false;
+  const startContent = () => { if (!contentOn) { contentOn = true; subscribeContent(); } };
   unsubs.push(fs.onSnapshot(ref(C.members, user.uid), (s) => {
-    S.member = s.exists() ? { id: s.id, ...s.data() } : null; emit();
+    S.member = s.exists() ? { id: s.id, ...s.data() } : null;
+    // 가입 직후: 로그인 계정이 먼저 생기고 프로필은 조금 뒤에 생긴다 → 프로필이 생기면 그때 목록 구독 시작
+    if (S.member) startContent();
+    emit();
   }));
-  if (S.member || S.isAdmin) subscribeContent();
+  if (S.member || S.isAdmin) startContent();
   if (S.isAdmin) subscribeAdmin();
   S.ready = true;
   emit();
@@ -71,7 +76,8 @@ function subscribeAdmin() {
 
 // ── 권한 ───────────────────────────────
 export const isMember = () => !!(S.member || S.isAdmin);
-export const isApproved = () => S.isAdmin || S.member?.approved === true;
+// 가입하면 바로 이용 가능. approved === false 는 관리자가 이용을 정지한 회원
+export const isActive = () => S.isAdmin || S.member?.approved === true;
 export const myUid = () => S.authUser?.uid;
 
 // ── 선택자 ─────────────────────────────
@@ -154,7 +160,12 @@ export async function claimBiz(list) {
 // ── 구인구직 ───────────────────────────
 export async function saveJob(id, data) {
   const m = S.member || {};
-  if (id) { await fs.updateDoc(ref(C.jobs, id), { ...data, updatedAt: nowIso() }); return id; }
+  if (id) {
+    // 수정 시 연락처 공개를 끈 경우 저장된 번호를 지운다
+    const upd = { ...data, updatedAt: nowIso() };
+    if (!data.contactPhone) upd.contactPhone = fs.deleteField();
+    await fs.updateDoc(ref(C.jobs, id), upd); return id;
+  }
   const now = Date.now();
   const r = await fs.addDoc(col(C.jobs), {
     ...data, ownerUid: myUid(), authorName: m.name || "관리자", authorChurch: m.church || "",
@@ -177,8 +188,14 @@ export async function deleteNotice(n) {
 }
 
 // ── 관리자 ─────────────────────────────
-export const setApproved = (uid, approved) =>
-  fs.updateDoc(ref(C.members, uid), { approved, updatedAt: nowIso() });
+// 이용 정지/해제: 회원 문서 상태 + 정지 번호 목록(탈퇴 후 같은 번호로 재가입 방지)
+export async function setBlocked(m, blocked) {
+  const b = fs.writeBatch(db);
+  b.update(ref(C.members, m.id), { approved: !blocked, updatedAt: nowIso() });
+  if (blocked) b.set(ref(C.blocked, m.phone), { name: m.name || "", at: nowIso() });
+  else b.delete(ref(C.blocked, m.phone));
+  await b.commit();
+}
 export async function markNotifsRead() {
   if (!S.notifs.length) return;
   const b = fs.writeBatch(db);

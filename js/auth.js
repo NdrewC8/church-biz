@@ -16,6 +16,7 @@ const MSG = {
   "auth/requires-recent-login": "보안을 위해 비밀번호를 다시 입력해 주세요",
   "auth/user-disabled": "이용이 정지된 계정이에요. 운영자에게 문의해 주세요",
   "permission-denied": "권한이 없어요",
+  "biz/blocked": "이용이 제한된 번호예요. 오픈채팅으로 운영자에게 문의해 주세요",
 };
 export const authMsg = (e) => MSG[e?.code] || e?.message || "오류가 발생했어요";
 
@@ -48,7 +49,16 @@ export async function join({ name, phone, pw, church, role, no, marketing }) {
   const d = digits(phone);
   await fa.setPersistence(auth, fa.browserLocalPersistence);
   const cred = await fa.createUserWithEmailAndPassword(auth, phoneToEmail(d), pw);
-  await createProfile(cred.user.uid, { name, phone: d, church, role, no, marketing });
+  try {
+    await createProfile(cred.user.uid, { name, phone: d, church, role, no, marketing });
+  } catch (e) {
+    // 이용 정지된 번호면 규칙이 프로필 생성을 막는다 → 방금 만든 로그인 계정도 지워 흔적을 남기지 않음
+    if (e?.code === "permission-denied") {
+      await fa.deleteUser(cred.user).catch(() => {});
+      throw Object.assign(new Error("blocked"), { code: "biz/blocked" });
+    }
+    throw e;
+  }
   return cred.user;
 }
 
@@ -56,7 +66,7 @@ export async function join({ name, phone, pw, church, role, no, marketing }) {
 export async function createProfile(uid, { name, phone: d, church, role, no, marketing }) {
   const now = nowIso();
   await fs.setDoc(ref(C.members, uid), {
-    name, phone: d, church, role, no: no || "", approved: false, likes: [],
+    name, phone: d, church, role, no: no || "", approved: true /* 가입 즉시 이용. false = 관리자 이용 정지 */, likes: [],
     consent: { terms: now, privacy: PRIVACY_VERSION, privacyAt: now, age14: true, marketing: !!marketing },
     createdAt: now, updatedAt: now,
   });

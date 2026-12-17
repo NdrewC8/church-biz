@@ -133,6 +133,8 @@ main { max-width: 720px; margin: 0 auto; padding: 16px 16px 110px; /* 채팅 버
 .textarea { min-height: 110px; resize: vertical; }
 .input:focus, .select:focus, .textarea:focus { border-color: var(--p); outline: none; }
 .hint { font-size: .82rem; color: var(--t3); margin-top: 6px; }
+[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent); }
+.terms[aria-invalid="true"] { border-radius: 12px; }
 .err { color: var(--danger); font-size: .88rem; margin: 8px 0 0; min-height: 1em; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .check input { width: 22px; height: 22px; accent-color: var(--p); }
@@ -239,6 +241,12 @@ main { max-width: 720px; margin: 0 auto; padding: 16px 16px 110px; /* 채팅 버
 /* 게이트/빈 상태 */
 .gate { text-align: center; padding: 36px 20px; }
 .gate .ic { font-size: 2.4rem; }
+.gate-list { list-style: none; padding: 0; margin: 14px auto; max-width: 340px; text-align: left; display: grid; gap: 8px; }
+.gate-list li { background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: .92rem; color: var(--t2); }
+.gate-list b { color: var(--t1); }
+.welcome { text-align: center; padding: 6px 0 14px; }
+.welcome .ic { font-size: 2.6rem; }
+.welcome h3 { margin: 6px 0 4px; font-size: 1.2rem; }
 .gate h2 { margin: 10px 0 6px; font-size: 1.15rem; }
 .gate p { color: var(--t2); margin: 0 0 18px; }
 .empty { text-align: center; color: var(--t3); padding: 40px 16px; }

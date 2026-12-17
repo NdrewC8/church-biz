@@ -1,0 +1,9 @@
+[Unit]
+Description=Biz-net 가입자 명단 매일 09:00(한국 시간)
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,6 +1,6 @@
 // Biz-net v2 진입점
 import { auth, fa } from "./fb.js";
-import { S, onChange, loadSession, isMember } from "./store.js";
+import { S, onChange, loadSession, isMember, isActive } from "./store.js";
 import { parse, onRoute, go } from "./router.js";
 import { $, esc, toast, closeTopSheet, sheetOpen, shareLink, ICON } from "./util.js";
 import { SITE_URL } from "./config.js";
@@ -47,13 +47,14 @@ function show(r, force = false) {
   if (r.name === "admin" && !S.isAdmin) return go("list", { replace: true });
   const tab = TABS.find((t) => t.name === r.name);
   const gate = (tab?.gated || r.name === "biz") && !isMember();
-  if (!force && current.name === r.name && current.id === r.id && current.gate === gate) return current.view?.update?.();
+  const active = isActive(); // 가입 완료·이용 정지 시 글쓰기 버튼 등 머리글이 바뀌므로 다시 그림
+  if (!force && current.name === r.name && current.id === r.id && current.gate === gate && current.active === active) return current.view?.update?.();
 
   const idx = SWIPE_ORDER.indexOf(r.name === "biz" ? "list" : r.name);
   const dir = r.name === "biz" ? "r" : idx >= 0 && idx < lastTabIdx ? "l" : "r";
   if (idx >= 0) lastTabIdx = idx;
 
-  current = { name: r.name, id: r.id, view: null, gate };
+  current = { name: r.name, id: r.id, view: null, gate, active };
   view.className = "";
   void view.offsetWidth;
   view.classList.add("view-enter-" + dir);
@@ -80,8 +81,7 @@ onRoute((r) => show(r));
 onChange(() => {
   renderTabbar();
   const r = parse();
-  const needsRemount = current.gate !== ((TABS.find((t) => t.name === r.name)?.gated || r.name === "biz") && !isMember());
-  show(r, needsRemount);
+  show(r);
 });
 
 // ── 뒤로가기: 열린 시트부터 닫기 ─────────

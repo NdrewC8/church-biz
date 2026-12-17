@@ -1,9 +1,9 @@
 // 업체 목록 · 상세 · 등록/수정
-import { S, linkedBiz, bizById, myUid, isApproved, likes, toggleLike, getMedia, putMedia, deleteMedia, saveBiz, deleteBiz, emit } from "../store.js";
+import { S, linkedBiz, bizById, myUid, isActive, likes, toggleLike, getMedia, putMedia, deleteMedia, saveBiz, deleteBiz, emit } from "../store.js";
 import { CATS, CAT_MAP, CHURCHES, SITE_URL } from "../config.js";
 import {
   $, $$, esc, nl2br, safeUrl, safeImg, formatPhone, digits, telHref, isMobile, koSort, toast, openSheet, closeSheet,
-  confirmBox, resizeImage, shareLink, ICON,
+  confirmBox, resizeImage, shareLink, fieldError, ICON,
 } from "../util.js";
 import { go } from "../router.js";
 
@@ -64,7 +64,7 @@ export function bindBizCards(root) {
 export const ListView = {
   mount(el) {
     el.innerHTML = `
-      <h1 class="h1">성도 사업체 ${isApproved() ? `<button class="btn sm primary" id="addBiz">${ICON.plus} 등록</button>` : ""}</h1>
+      <h1 class="h1">성도 사업체 ${isActive() ? `<button class="btn sm primary" id="addBiz">${ICON.plus} 등록</button>` : ""}</h1>
       <div class="search">${ICON.search}<input class="input" id="q" type="search" placeholder="업체명, 성도명, 지역, 키워드" value="${esc(F.q)}" aria-label="검색"></div>
       <div class="chips" id="cats" role="group" aria-label="업종">
         <button class="chip" data-cat="" aria-pressed="${!F.cat}">전체</button>
@@ -207,7 +207,7 @@ export const DetailView = {
 
 // ── 등록/수정 폼 ───────────────────────
 export function openBizForm(b = null) {
-  if (!b && !isApproved()) return toast("운영자 승인 후 등록할 수 있어요");
+  if (!b && !isActive()) return toast("이용이 정지된 계정이에요. 오픈채팅으로 문의해 주세요");
   const m = S.member || {};
   const photos = []; // {id?, data}
   const bd = openSheet(`
@@ -230,9 +230,10 @@ export function openBizForm(b = null) {
       <div class="field"><label class="label" for="bKw">키워드<span class="opt">쉼표로 구분, 최대 10개</span></label>
         <input class="input" id="bKw" value="${esc((b?.kw || []).join(", "))}" placeholder="예: 인테리어, 도배, 리모델링"></div>
       <div class="field"><label class="label" for="bWeb">홈페이지·SNS<span class="opt">선택</span></label>
-        <input class="input" id="bWeb" inputmode="url" maxlength="300" value="${esc(b?.web)}"></div>
+        <input class="input" id="bWeb" inputmode="url" maxlength="300" value="${esc(b?.web)}" placeholder="예: instagram.com/내계정, blog.naver.com/내블로그"></div>
       <div class="field"><label class="label" for="bReg">사업자번호<span class="opt">선택</span></label>
-        <input class="input" id="bReg" maxlength="20" value="${esc(b?.regNo)}"></div>
+        <input class="input" id="bReg" maxlength="20" inputmode="numeric" value="${esc(b?.regNo)}">
+        <p class="hint">입력하면 상세 화면에서 회원 모두에게 보여요. 신뢰를 주고 싶을 때만 적어 주세요.</p></div>
       <div class="field"><span class="label">사진<span class="opt">최대 5장, 자동으로 줄여서 저장</span></span>
         <div class="photo-grid" id="photos"></div>
         <input type="file" id="photoIn" accept="image/*" multiple hidden></div>
@@ -265,9 +266,11 @@ export function openBizForm(b = null) {
       bizPhone: digits(v("#bPhone")), addr: v("#bAddr"), desc: v("#bDesc"), web: v("#bWeb"), regNo: v("#bReg"),
       kw: v("#bKw").split(",").map((x) => x.trim().replace(/^#/, "")).filter(Boolean).slice(0, 10),
     };
-    if (!data.name || !data.cat) return (err.textContent = "업체명과 업종은 필수예요");
-    if (data.mobile && !isMobile(data.mobile)) return (err.textContent = "휴대폰 번호를 확인해 주세요");
-    if (data.web && !safeUrl(data.web)) return (err.textContent = "홈페이지 주소를 확인해 주세요");
+    const bad = (s, m) => fieldError(bd, s, m, err);
+    if (!data.name) return bad("#bName", "업체명을 입력해 주세요");
+    if (!data.cat) return bad("#bCat", "업종을 선택해 주세요");
+    if (data.mobile && !isMobile(data.mobile)) return bad("#bMobile", "휴대폰 번호 11자리를 확인해 주세요");
+    if (data.web && !safeUrl(data.web)) return bad("#bWeb", "홈페이지 주소를 확인해 주세요. 띄어쓰기 없이 'instagram.com/계정'처럼 적어 주세요");
     const btn = $("#bSave", bd); btn.disabled = true; err.textContent = "";
     try {
       const keepIds = photos.filter((p) => p.id).map((p) => p.id);
@@ -278,16 +281,31 @@ export function openBizForm(b = null) {
       data.thumb = photos[0] ? await makeThumb(photos[0].data) : "";
       const id = await saveBiz(b?.id, data);
       deleteMedia(removed);
-      closeSheet();
       toast(b ? "수정했어요" : "등록했어요");
-      if (!b) setTimeout(() => go("biz/" + id), 250);
+      closeSheet().then(() => { if (!b) { go("biz/" + id); setTimeout(() => afterFirstBiz(data.name), 400); } });
       emit();
     } catch (ex) {
       console.error(ex);
-      err.textContent = ex.code === "permission-denied" ? "저장 권한이 없어요 (승인 여부를 확인해 주세요)" : "저장하지 못했어요. 다시 시도해 주세요";
+      err.textContent = ex.code === "permission-denied" ? "저장 권한이 없어요. 이용이 정지되었는지 마이페이지에서 확인해 주세요" : "저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요";
       btn.disabled = false;
     }
   };
+}
+
+// 사업체 등록 직후: 다음 할 일 안내(구인 글)
+function afterFirstBiz(name) {
+  const bd = openSheet(`
+    <div class="welcome"><div class="ic">✅</div><h3>${esc(name)} 등록 완료!</h3>
+      <p class="muted">이제 회원들이 검색해서 연락할 수 있어요.<br>함께 일할 사람을 찾고 있다면 구인 글도 올려 보세요.</p></div>
+    <div class="stack">
+      <button class="btn primary block" data-a="job">💼 구인 글 올리기</button>
+      <button class="btn ghost block" data-a="close">나중에 할게요</button>
+    </div>`, { title: "다음 단계" });
+  $$("[data-a]", bd).forEach((x) => (x.onclick = () => {
+    closeSheet().then(() => {
+      if (x.dataset.a === "job") { go("jobs"); setTimeout(() => import("./jobs.js").then((m) => m.openJobForm(null, "hire")), 300); }
+    });
+  }));
 }
 
 // 목록용 작은 썸네일 (사업체 문서 안에 저장, 약 10KB)

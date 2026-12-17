@@ -10,12 +10,30 @@ export const nl2br = (v) => esc(v).replace(/\n/g, "<br>");
 // http(s) 주소만 링크로 허용
 export function safeUrl(u) {
   const s = String(u || "").trim();
-  if (!s) return "";
+  if (!s || /\s/.test(s)) return ""; // 띄어쓰기가 있으면 주소가 아님 (브라우저는 이런 주소도 통과시킴)
   const withProto = /^https?:\/\//i.test(s) ? s : "https://" + s;
   try {
     const url = new URL(withProto);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+    if (url.protocol !== "https:" && url.protocol !== "http:") return "";
+    // 도메인은 점이 있어야 하고(예: naver.com), 깨진 글자(%)가 없어야 함. 한글 도메인은 xn-- 로 바뀌어 통과
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(url.hostname)) return "";
+    return url.href;
   } catch { return ""; }
+}
+
+// 입력 오류: 틀린 칸에 빨간 테두리를 두르고 그 칸으로 이동, 문구는 버튼 위 오류 영역에 표시
+export function fieldError(root, sel, msg, errEl) {
+  root.querySelectorAll("[aria-invalid=true]").forEach((x) => x.removeAttribute("aria-invalid"));
+  const el = sel ? root.querySelector(sel) : null;
+  if (el) {
+    el.setAttribute("aria-invalid", "true");
+    el.addEventListener("input", () => el.removeAttribute("aria-invalid"), { once: true });
+    el.addEventListener("change", () => el.removeAttribute("aria-invalid"), { once: true });
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.focus({ preventScroll: true });
+  }
+  if (errEl) errEl.textContent = msg;
+  return false;
 }
 export const safeImg = (u) => (/^data:image\/(jpeg|png|webp|gif);base64,/.test(u || "") ? u : "");
 
@@ -108,7 +126,12 @@ export function closeTopSheet() {
   entry.onClose?.();
   return true;
 }
-export const closeSheet = () => { if (sheetStack.length) history.back(); };
+// 시트는 뒤로가기(history.back)로 닫는다. back 은 비동기라, 닫은 뒤 화면을 옮기려면 반환된 Promise 를 기다릴 것
+export const closeSheet = () => new Promise((res) => {
+  if (!sheetStack.length) return res();
+  addEventListener("popstate", () => setTimeout(res, 0), { once: true });
+  history.back();
+});
 export const sheetOpen = () => sheetStack.length > 0;
 
 export function confirmBox(msg, { ok = "확인", danger = false } = {}) {

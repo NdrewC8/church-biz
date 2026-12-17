@@ -220,12 +220,12 @@ def main():
             # 이미 옮긴 회원: v2에서 바뀐 것(비밀번호 변경 여부, 찜, 동의)은 건드리지 않고 기본 정보만 맞춘다
             ref.update({"name": m.get("name", ""), "church": m.get("church", ""), "role": m.get("role", ""),
                         "no": str(m.get("no") or ""),
-                        **({"approved": True} if m.get("approved") or d == ADMIN_PHONE else {})})
+                        "approved": True})  # v2는 승인 없이 이용(가짜는 매일 가입자 명단으로 확인 후 정지)
         else:
             new_uids.add(uid)
             ref.set({
                 "name": m.get("name", ""), "phone": d, "church": m.get("church", ""), "role": m.get("role", ""),
-                "no": str(m.get("no") or ""), "approved": bool(m.get("approved")) or d == ADMIN_PHONE,
+                "no": str(m.get("no") or ""), "approved": True,
                 "likes": [], "mustChangePw": is_weak,
                 "consent": {"privacy": "v1", "migratedFromV1": True, "marketing": False},
                 "createdAt": datetime.now(KST).isoformat(timespec="seconds"),

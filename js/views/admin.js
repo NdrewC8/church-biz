@@ -1,6 +1,7 @@
-// 관리자: 통계 · 회원 승인 · 사업체 · CSV 미리 등록 · 챗봇 답변 · 백업
+// 관리자: 통계 · 회원(이용 정지) · 사업체 · CSV 미리 등록 · 챗봇 답변 · 백업
+// 가입은 승인 없이 바로 이용. 가짜 가입은 매일 텔레그램 가입자 명단으로 확인 후 '이용 정지'.
 import {
-  S, setApproved, markNotifsRead, answerChatQ, dismissChatQ, importBizRows, exportAll, deleteBiz, activeJobs, jobExpired, deleteJob,
+  S, setBlocked, markNotifsRead, answerChatQ, dismissChatQ, importBizRows, exportAll, deleteBiz, activeJobs, jobExpired, deleteJob,
 } from "../store.js";
 import { api } from "../auth.js";
 import { CATS, CAT_MAP } from "../config.js";
@@ -10,6 +11,8 @@ import { go } from "../router.js";
 
 let tab = "members";
 const MF = { q: "", show: "all", sort: "new" };
+const DAY = 86400000;
+const isNew = (m, days = 1) => Date.now() - new Date(m.createdAt || 0).getTime() < days * DAY;
 let csvRows = [];
 
 const TABS = [["stats", "📊 통계"], ["members", "👥 회원"], ["biz", "🏪 사업체"], ["chat", "💬 챗봇"], ["upload", "📥 업로드"], ["backup", "💾 백업"]];
@@ -33,7 +36,7 @@ export const AdminView = {
   },
   update(force) {
     const body = $("#abody", this.el); if (!body) return;
-    const pending = S.members.filter((m) => !m.approved).length;
+    const pending = S.members.filter((m) => isNew(m)).length; // 최근 24시간 가입
     const openQ = S.chatQs.filter((q) => q.status === "open").length;
     const cnt = (k, n) => { const s = this.el.querySelector(`[data-cnt="${k}"]`); if (s) s.textContent = n ? ` ${n}` : ""; };
     cnt("members", pending); cnt("chat", openQ);
@@ -52,7 +55,8 @@ function stats(body) {
   body.innerHTML = `
     <div class="stats">
       <div class="card stat"><b>${S.members.length}</b><span>전체 회원</span></div>
-      <div class="card stat"><b>${S.members.filter((m) => !m.approved).length}</b><span>승인 대기</span></div>
+      <div class="card stat"><b>${S.members.filter((m) => isNew(m, 7)).length}</b><span>최근 7일 가입</span></div>
+      <div class="card stat"><b>${S.members.filter((m) => !m.approved).length}</b><span>이용 정지</span></div>
       <div class="card stat"><b>${linked.length}</b><span>등록 사업체</span></div>
       <div class="card stat"><b>${S.biz.length - linked.length}</b><span>미연결 사업체</span></div>
       <div class="card stat"><b>${activeJobs().length}</b><span>게시 중인 구인구직</span></div>
@@ -72,26 +76,28 @@ function stats(body) {
 function members(body) {
   const q = MF.q.toLowerCase();
   let list = S.members.filter((m) =>
-    (MF.show === "all" || (MF.show === "wait" ? !m.approved : m.approved)) &&
+    (MF.show === "all" || (MF.show === "new" ? isNew(m, 7) : !m.approved)) &&
     (!q || [m.name, m.phone, m.church, m.role, m.no].join(" ").toLowerCase().includes(q)));
   list.sort(MF.sort === "name" ? (a, b) => koSort(a.name, b.name)
     : MF.sort === "church" ? (a, b) => koSort(a.church, b.church) || koSort(a.name, b.name)
     : (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  const pending = S.members.filter((m) => !m.approved).length;
+  const fresh = S.members.filter((m) => isNew(m)).length;
   body.innerHTML = `
-    ${pending ? `<div class="notice-box" style="margin-bottom:10px">⏳ 승인 대기 회원 <b>${pending}명</b></div>` : ""}
+    <div class="notice-box" style="margin-bottom:10px">가입은 승인 없이 바로 이용돼요. 매일 아침 텔레그램으로 오는 가입자 명단을 보고,
+      가짜로 보이는 회원은 <b>이용 정지</b>해 주세요. 정지하면 글쓰기가 막히고 같은 번호로 다시 가입할 수 없어요.
+      ${fresh ? `<br>🆕 최근 24시간 가입 <b>${fresh}명</b>` : ""}</div>
     <input class="input" id="mq" type="search" placeholder="이름, 전화번호, 교회, 직분" value="${esc(MF.q)}">
     <div class="filter-row">
-      <select class="select" id="mshow"><option value="all">전체</option><option value="wait" ${MF.show === "wait" ? "selected" : ""}>승인 대기</option><option value="ok" ${MF.show === "ok" ? "selected" : ""}>승인됨</option></select>
+      <select class="select" id="mshow"><option value="all">전체</option><option value="new" ${MF.show === "new" ? "selected" : ""}>최근 7일 가입</option><option value="blocked" ${MF.show === "blocked" ? "selected" : ""}>이용 정지</option></select>
       <select class="select" id="msort"><option value="new">가입순</option><option value="name" ${MF.sort === "name" ? "selected" : ""}>이름순</option><option value="church" ${MF.sort === "church" ? "selected" : ""}>교회순</option></select>
     </div>
     <div class="count">${list.length}명</div>
     <div class="card" id="mlist">${list.map((m) => `
       <div class="row-item">
-        <div class="grow"><b>${esc(m.name)}</b> <span class="sub">${esc(m.role)} · ${esc(m.church)}${m.no ? " · " + esc(m.no) : ""}</span>
+        <div class="grow">${isNew(m) ? "🆕 " : ""}<b>${esc(m.name)}</b> ${m.approved ? "" : '<span class="status wait">정지</span>'} <span class="sub">${esc(m.role)} · ${esc(m.church)}${m.no ? " · " + esc(m.no) : ""}</span>
           <div class="sub">${esc(formatPhone(m.phone))} · 가입 ${esc(fmtDate(m.createdAt))} ${m.mustChangePw ? "· 🔑변경필요" : ""}</div></div>
         <div class="row-actions">
-          ${m.approved ? `<button class="btn sm ghost" data-revoke="${esc(m.id)}">승인 취소</button>` : `<button class="btn sm primary" data-approve="${esc(m.id)}">승인</button>`}
+          ${m.approved ? `<button class="btn sm ghost" data-block="${esc(m.id)}" style="color:var(--danger)">이용 정지</button>` : `<button class="btn sm soft" data-unblock="${esc(m.id)}">정지 해제</button>`}
           <button class="btn sm ghost" data-more="${esc(m.id)}" aria-label="더보기">⋯</button>
         </div>
       </div>`).join("") || '<div class="empty">회원이 없어요</div>'}</div>`;
@@ -100,11 +106,17 @@ function members(body) {
   $("#mshow", body).onchange = (e) => { MF.show = e.target.value; members(body); };
   $("#msort", body).onchange = (e) => { MF.sort = e.target.value; members(body); };
   $("#mlist", body).onclick = async (e) => {
-    const a = e.target.closest("[data-approve]"), r = e.target.closest("[data-revoke]"), mo = e.target.closest("[data-more]");
+    const bl = e.target.closest("[data-block]"), ub = e.target.closest("[data-unblock]"), mo = e.target.closest("[data-more]");
+    const who = (el, k) => S.members.find((m) => m.id === el.dataset[k]);
     try {
-      if (a) { await setApproved(a.dataset.approve, true); toast("승인했어요"); }
-      if (r) { await setApproved(r.dataset.revoke, false); toast("승인을 취소했어요"); }
-    } catch { toast("변경하지 못했어요"); }
+      if (bl) {
+        const m = who(bl, "block");
+        if (await confirmBox(`${m.name}님(${formatPhone(m.phone)})의 이용을 정지할까요?\n사업체 등록·글쓰기가 막히고, 같은 번호로 다시 가입할 수 없어요.\n이미 올린 사업체·글은 필요하면 따로 삭제해 주세요.`, { ok: "이용 정지", danger: true })) {
+          await setBlocked(m, true); toast("이용을 정지했어요");
+        }
+      }
+      if (ub) { await setBlocked(who(ub, "unblock"), false); toast("정지를 해제했어요"); }
+    } catch (ex) { console.error(ex); toast("변경하지 못했어요"); }
     if (mo) memberMenu(S.members.find((m) => m.id === mo.dataset.more));
   };
 }

@@ -1,8 +1,9 @@
 // 로그인 · 가입 · 마이페이지
-import { S, myBiz, likes, bizById, updateMyProfile, findClaimable, claimBiz, deleteBiz, deleteJob, deleteMedia } from "../store.js";
+import { S, myBiz, likes, bizById, isActive, updateMyProfile, findClaimable, claimBiz, deleteBiz, deleteJob, deleteMedia } from "../store.js";
 import { login, join, logout, changePassword, withdraw, checkPassword, authMsg, createProfile } from "../auth.js";
 import { CHURCHES, ROLES, TERMS, KAKAO_OPENCHAT } from "../config.js";
-import { $, $$, esc, nl2br, formatPhone, digits, isMobile, toast, openSheet, closeSheet, confirmBox, ICON } from "../util.js";
+import { $, $$, esc, nl2br, formatPhone, digits, isMobile, toast, openSheet, closeSheet, confirmBox, fieldError, ICON } from "../util.js";
+import { go } from "../router.js";
 import { bizCard, bindBizCards, openBizForm } from "./biz.js";
 import { auth } from "../fb.js";
 
@@ -22,8 +23,14 @@ const bindPhone = (inp) => inp.addEventListener("input", () => (inp.value = form
 
 // ── 로그인 게이트 (다른 탭에서도 사용) ──
 export function gateHtml(msg = "회원 전용 서비스예요") {
-  return `<div class="card gate"><div class="ic">🔒</div><h2>${esc(msg)}</h2>
-    <p>사랑하는교회 성도라면 가입 후 이용할 수 있어요.</p>
+  return `<div class="card gate"><div class="ic">🤝</div><h2>${esc(msg)}</h2>
+    <p>사랑하는교회 성도들의 사업체와 일자리를 한곳에서 만나요.</p>
+    <ul class="gate-list">
+      <li>🏪 <b>성도 사업체 찾기</b> · 업종·지역·교회별로 검색하고 바로 전화</li>
+      <li>💼 <b>구인구직</b> · 성도 사업장의 일자리, 일자리를 찾는 성도</li>
+      <li>📢 <b>소식</b> · 공지와 행사 안내</li>
+    </ul>
+    <p class="small muted">휴대폰 번호로 가입하면 바로 이용할 수 있어요.</p>
     <div class="btn-row" style="max-width:360px;margin:0 auto"><button class="btn ghost" data-join>회원가입</button><button class="btn primary" data-login>로그인</button></div></div>`;
 }
 export function bindGate(root) {
@@ -89,7 +96,7 @@ export function openJoin() {
       ${termsHtml()}
       <p class="err" id="jErr" role="alert"></p>
       <button class="btn primary block" id="jBtn">가입하기</button>
-      <p class="hint" style="text-align:center">가입 후 운영자 승인이 끝나면 사업체 등록과 글쓰기를 할 수 있어요.</p>
+      <p class="hint" style="text-align:center">가입하면 바로 사업체 등록과 구인구직 글쓰기를 할 수 있어요.</p>
     </form>`, { title: "회원가입" });
   bindPhone($("#jPhone", bd)); bindEyes(bd); bindTerms(bd);
   $("#jf", bd).onsubmit = async (e) => {
@@ -97,28 +104,49 @@ export function openJoin() {
     const err = $("#jErr", bd), btn = $("#jBtn", bd);
     const v = (s) => $(s, bd).value.trim();
     const f = { name: v("#jName"), phone: v("#jPhone"), pw: $("#jPw", bd).value, church: v("#jChurch"), role: v("#jRole"), no: v("#jNo") };
-    if (!f.name || !f.church || !f.role) return (err.textContent = "필수 항목을 모두 입력해 주세요");
-    if (!isMobile(f.phone)) return (err.textContent = "휴대폰 번호를 확인해 주세요");
-    const pe = checkPassword(f.pw); if (pe) return (err.textContent = pe);
-    if (f.pw !== $("#jPw2", bd).value) return (err.textContent = "비밀번호 확인이 일치하지 않아요");
-    if (!termsOk(bd)) return (err.textContent = "필수 약관에 동의해 주세요");
+    const bad = (s, m) => fieldError(bd, s, m, err);
+    if (!f.name) return bad("#jName", "이름을 입력해 주세요");
+    if (!isMobile(f.phone)) return bad("#jPhone", "휴대폰 번호 11자리를 확인해 주세요 (예: 010-1234-5678)");
+    const pe = checkPassword(f.pw); if (pe) return bad("#jPw", pe);
+    if (f.pw !== $("#jPw2", bd).value) return bad("#jPw2", "비밀번호 확인이 위와 달라요");
+    if (!f.church) return bad("#jChurch", "등록 교회를 선택해 주세요");
+    if (!f.role) return bad("#jRole", "직분을 선택해 주세요");
+    if (!termsOk(bd)) return bad("#terms", "필수 약관에 동의해 주세요 (전체 동의를 누르면 편해요)");
     f.marketing = $('[data-term="marketing"]', bd).checked;
     btn.disabled = true; err.textContent = "";
     try {
       await join(f);
       closeSheet();
-      toast(`${f.name}님, 가입을 환영해요!`);
-      setTimeout(offerClaim, 800);
+      setTimeout(() => welcome(f.name), 350);
     } catch (ex) { err.textContent = authMsg(ex); btn.disabled = false; }
   };
 }
 
-// 미리 등록된 사업체 연결 안내 (v1의 "등록된 사업체가 있습니다!")
-export async function offerClaim() {
-  let list = [];
-  try { list = await findClaimable(); } catch { return; }
-  if (!list.length) return;
+// 가입 직후 안내: 내 번호로 미리 등록된 사업체가 있으면 연결부터, 없으면 다음 할 일
+async function welcome(name) {
+  if (await offerClaim({ welcome: name })) return;
   const bd = openSheet(`
+    <div class="welcome"><div class="ic">🎉</div><h3>${esc(name)}님, 가입을 환영해요!</h3>
+      <p class="muted">지금 바로 이용할 수 있어요.</p></div>
+    <div class="stack">
+      <button class="btn primary block" data-w="biz">🏪 내 사업체 등록하기</button>
+      <button class="btn soft block" data-w="list">🔍 성도 사업체 둘러보기</button>
+      <button class="btn ghost block" data-w="jobs">💼 구인구직 보기</button>
+    </div>`, { title: "가입 완료" });
+  $$("[data-w]", bd).forEach((b) => (b.onclick = () => {
+    closeSheet().then(() => {
+      if (b.dataset.w === "biz") { go("list"); setTimeout(() => openBizForm(), 300); } else go(b.dataset.w);
+    });
+  }));
+}
+
+// 미리 등록된 사업체 연결 안내 (v1의 "등록된 사업체가 있습니다!"). 안내를 띄웠으면 true
+export async function offerClaim({ welcome: name } = {}) {
+  let list = [];
+  try { list = await findClaimable(); } catch { return false; }
+  if (!list.length) return false;
+  const bd = openSheet(`
+    ${name ? `<div class="welcome"><div class="ic">🎉</div><h3>${esc(name)}님, 가입을 환영해요!</h3></div>` : ""}
     <div class="matchbox">🏪 <b>내 번호로 미리 등록된 사업체가 ${list.length}곳 있어요!</b>
       <ul>${list.map((b) => `<li>${esc(b.name)} (${esc(b.cat)})</li>`).join("")}</ul></div>
     <button class="btn primary block" id="doClaim">내 사업체로 연결하기</button>`, { title: "사업체 연결" });
@@ -126,6 +154,7 @@ export async function offerClaim() {
     try { await claimBiz(list); closeSheet(); toast("사업체를 연결했어요"); }
     catch { toast("연결하지 못했어요. 운영자에게 문의해 주세요"); }
   };
+  return true;
 }
 
 // 이전 버전에서 옮겨온 회원 등: 약한 비밀번호 → 변경 강제
@@ -249,13 +278,13 @@ export const MyView = {
           <div style="flex:1;min-width:0">
             <div style="font-weight:800;font-size:1.15rem">${esc(m.name)} <span class="muted small">${esc(m.role)}</span></div>
             <div class="muted small">${m.church ? esc(m.church) + "교회 · " : ""}${esc(formatPhone(m.phone))}</div>
-            <div style="margin-top:6px">${S.isAdmin ? '<span class="status ok">🛡️ 관리자</span>' : m.approved ? '<span class="status ok">✅ 승인 회원</span>' : '<span class="status wait">⏳ 승인 대기 (읽기 전용)</span>'}</div>
+            <div style="margin-top:6px">${S.isAdmin ? '<span class="status ok">🛡️ 관리자</span>' : m.approved ? "" : '<span class="status wait">⛔ 이용 정지</span>'}</div>
           </div>
         </div>
       </div>
-      ${!S.isAdmin && !m.approved ? `<div class="notice-box info" style="margin-top:10px">운영자가 성도 확인 후 승인하면 사업체 등록과 구인구직 글쓰기를 할 수 있어요. 승인이 늦어지면 오픈채팅으로 문의해 주세요.</div>` : ""}
+      ${!isActive() ? `<div class="notice-box" style="margin-top:10px">운영자가 이 계정의 이용을 정지했어요. 사업체 등록과 글쓰기를 할 수 없어요. 오픈채팅으로 문의해 주세요.</div>` : ""}
 
-      <h2 class="h2">내 사업체 ${S.member?.approved || S.isAdmin ? `<button class="btn sm soft" data-addbiz>${ICON.plus} 등록</button>` : ""}</h2>
+      <h2 class="h2">내 사업체 ${isActive() ? `<button class="btn sm soft" data-addbiz>${ICON.plus} 등록</button>` : ""}</h2>
       <div class="biz-list" id="mine">${mine.length ? mine.map(bizCard).join("") : `<div class="card pad muted small">등록한 사업체가 없어요</div>`}</div>
 
       <h2 class="h2">❤️ 찜한 사업체</h2>

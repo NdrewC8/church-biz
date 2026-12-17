@@ -325,10 +325,9 @@ def api_notify_signup():
     if not rate_ok("signup:" + g.uid, 2, 3600):
         return jsonify(ok=True)
     m = g.member
-    if m.get("approved"):
-        return jsonify(ok=True)
-    notify.send(f"🙋 Biz-net 신규 가입 (승인 대기)\n{m.get('name','')} {m.get('role','')} · {m.get('church','')}\n"
-                f"앱 관리자 > 회원에서 승인해 주세요.")
+    # 가입은 승인 없이 바로 이용. 휴대폰 번호 등 자세한 명단은 매일 아침 daily_signups.py 가 보낸다
+    notify.send(f"🙋 Biz-net 신규 가입\n{m.get('name','')} {m.get('role','')} · {m.get('church','')}\n"
+                f"가짜로 보이면 앱 관리자 > 회원에서 '이용 정지'해 주세요.")
     return jsonify(ok=True)
 
 

@@ -7,7 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
   getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, where, orderBy, writeBatch, arrayUnion, arrayRemove, limit,
+  onSnapshot, query, where, orderBy, writeBatch, arrayUnion, arrayRemove, limit, deleteField,
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { FIREBASE_CONFIG, LOGIN_DOMAIN } from "./config.js";
 
@@ -29,7 +29,7 @@ export const fa = {
 };
 export const fs = {
   collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, where, orderBy, writeBatch, arrayUnion, arrayRemove, limit,
+  onSnapshot, query, where, orderBy, writeBatch, arrayUnion, arrayRemove, limit, deleteField,
 };
 
 export const C = {
@@ -42,6 +42,7 @@ export const C = {
   notifs: "biz_notifications",
   chatQ: "biz_chat_questions",
   chatQA: "biz_chat_qa",
+  blocked: "biz_blocked", // 이용 정지된 휴대폰 번호
 };
 
 export const phoneToEmail = (digits) => `${digits}@${LOGIN_DOMAIN}`;

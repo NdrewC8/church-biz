@@ -1,0 +1,8 @@
+[Unit]
+Description=Biz-net 매일 가입자 명단 텔레그램 발송
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/biznet_api
+EnvironmentFile=/root/biznet_api/.env
+ExecStart=/root/biznet_api/venv/bin/python daily_signups.py
