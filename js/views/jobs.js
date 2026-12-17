@@ -1,10 +1,11 @@
 // 구인구직: v1의 구인(사업체 명의) + 새로 추가한 구직(회원 누구나). 게시 기간 10일.
 import { S, activeJobs, myBiz, myUid, isActive, bizById, saveJob, deleteJob, sendContactRequest, maskName } from "../store.js";
 import { JOB_TYPES, JOB_DAYS } from "../config.js";
-import { $, $$, esc, fmtDate, ago, toast, openSheet, closeSheet, confirmBox, fieldError, telHref, formatPhone, ICON } from "../util.js";
+import { $, $$, esc, fmtDate, ago, toast, openSheet, closeSheet, confirmBox, fieldError, telHref, formatPhone, ICON, shareLink, appUrl } from "../util.js";
 import { go } from "../router.js";
 
 let kind = "hire";
+let focusId = null; // 공유 링크(#jobs/<id>)로 들어온 글
 const SECTIONS = [["duty", "담당업무"], ["qual", "지원자격"], ["pref", "우대사항"], ["cond", "근무조건"]];
 const SEEK_SECTIONS = [["duty", "희망 업무"], ["qual", "경력·자격"], ["cond", "희망 조건"]];
 
@@ -61,12 +62,15 @@ function jobCard(j) {
   const canEdit = j.ownerUid === myUid() || S.isAdmin;
   const secs = j.kind === "seek" ? SEEK_SECTIONS : SECTIONS;
   return `
-  <article class="card job">
+  <article class="card job" id="job-${esc(j.id)}">
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       ${j.type ? `<span class="type-badge">${esc(j.type)}</span>` : ""}
       ${dday(j) ? `<span class="dday">${esc(dday(j))}</span>` : ""}
     </div>
-    <div class="job-t" style="margin-top:6px">${esc(j.title)}</div>
+    <div class="job-head">
+      <div class="job-t">${esc(j.title)}</div>
+      <button class="icon-btn job-share" data-sharejob="${esc(j.id)}" aria-label="이 글 공유">${ICON.share}</button>
+    </div>
     <div class="job-meta">
       ${b ? `<span>🏪 ${esc(b.name)}</span>` : ""}
       ${j.salary ? `<span>💰 ${esc(j.salary)}</span>` : ""}
@@ -87,8 +91,9 @@ function jobCard(j) {
 }
 
 export const JobsView = {
-  mount(el) {
+  mount(el, id) {
     this.el = el;
+    focusId = id || null;
     el.innerHTML = `
       <h1 class="h1">구인구직 ${isActive() ? `<button class="btn sm primary" id="addJob">${ICON.plus} 글쓰기</button>` : ""}</h1>
       <div class="seg" role="group" aria-label="구분">
@@ -107,6 +112,12 @@ export const JobsView = {
       const bz = e.target.closest("[data-biz]"); if (bz) return go("biz/" + bz.dataset.biz);
       const rq = e.target.closest("[data-req]"); if (rq) return requestSheet(S.jobs.find((j) => j.id === rq.dataset.req));
       if (e.target.closest("[data-myreq]")) return go("my");
+      const sh = e.target.closest("[data-sharejob]");
+      if (sh) {
+        const j = S.jobs.find((x) => x.id === sh.dataset.sharejob); if (!j) return;
+        const head = j.kind === "seek" ? "구직" : "구인";
+        return shareLink({ title: j.title, text: `사랑하는교회 Biz-net ${head} · ${j.title}`, url: appUrl("jobs/" + j.id) });
+      }
       const ed = e.target.closest("[data-edit]"); if (ed) return openJobForm(S.jobs.find((j) => j.id === ed.dataset.edit));
       const del = e.target.closest("[data-del]");
       if (del && (await confirmBox("이 글을 삭제할까요?", { ok: "삭제", danger: true }))) {
@@ -117,10 +128,22 @@ export const JobsView = {
   },
   update() {
     const box = $("#jlist", this.el); if (!box) return;
+    const target = focusId && activeJobs().find((j) => j.id === focusId);
+    if (target && (target.kind || "hire") !== kind) {
+      kind = target.kind || "hire";
+      $$("[data-kind]", this.el).forEach((x) => x.setAttribute("aria-pressed", x.dataset.kind === kind));
+    }
     const list = activeJobs().filter((j) => (j.kind || "hire") === kind)
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     box.innerHTML = list.length ? list.map(jobCard).join("")
       : `<div class="empty">${kind === "hire" ? "진행 중인 구인 글이 없어요" : "등록된 구직 글이 없어요"}</div>`;
+    if (target) {
+      focusId = null;
+      const card = document.getElementById("job-" + target.id);
+      if (card) requestAnimationFrame(() => { card.scrollIntoView({ block: "center" }); card.classList.add("hl"); });
+    } else if (focusId && S.jobsReady) {
+      focusId = null; toast("마감됐거나 삭제된 글이에요");
+    }
   },
 };
 

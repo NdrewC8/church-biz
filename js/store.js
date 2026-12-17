@@ -40,6 +40,7 @@ export async function loadSession(user) {
   S.authUser = user;
   S.member = null;
   S.isAdmin = false;
+  S.jobsReady = false;
   S.biz = S.jobs = S.notices = S.members = S.notifs = S.chatQs = S.reqIn = S.reqOut = [];
   S.shop = S.shopStatus = S.appLogos = null;
   if (!user) { S.ready = true; emit(); return; }
@@ -73,7 +74,7 @@ function subscribeContent() {
   const me = myUid();
   unsubs.push(fs.onSnapshot(fs.query(col(C.reqs), fs.where("seekerUid", "==", me)), (s) => { S.reqIn = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(fs.query(col(C.reqs), fs.where("fromUid", "==", me)), (s) => { S.reqOut = snapList(s); emit(); }, err));
-  unsubs.push(fs.onSnapshot(col(C.jobs), (s) => { S.jobs = snapList(s); emit(); }, err));
+  unsubs.push(fs.onSnapshot(col(C.jobs), (s) => { S.jobs = snapList(s); S.jobsReady = true; emit(); }, err));
   unsubs.push(fs.onSnapshot(col(C.notices), (s) => { S.notices = snapList(s); emit(); }, err));
   unsubs.push(fs.onSnapshot(ref(C.config, "shop"), (s) => { S.shop = s.exists() ? s.data() : null; emit(); }, err));
   unsubs.push(fs.onSnapshot(ref(C.config, "app_logos"), (s) => { S.appLogos = s.exists() ? s.data() : null; emit(); }, err));

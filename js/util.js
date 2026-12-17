@@ -212,13 +212,27 @@ export function downloadText(filename, text, mime = "application/json") {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-// ── 공유 (매매주 방식: navigator.share → 클립보드 → prompt) ──
+// ── 공유 ──
+// 실제 주소(beloved-biz.kr)에서 열면 그 주소로, 로컬·미리보기에서 열면 지금 주소로 링크를 만든다
+export function appUrl(hash = "") {
+  const base = /(^|\.)beloved-biz\.kr$/.test(location.hostname) ? "https://beloved-biz.kr/" : location.origin + location.pathname;
+  return base + (hash ? "#" + hash : "");
+}
+// 휴대폰: 공유창(카톡 등) → 실패하면 복사. PC: 바로 복사하고 알려 줌
 export async function shareLink({ title, text, url }) {
-  if (navigator.share) {
+  const mobile = matchMedia("(pointer: coarse)").matches;
+  if (mobile && navigator.share) {
     try { await navigator.share({ title, text, url }); return; } catch (e) { if (e.name === "AbortError") return; }
   }
-  try { await navigator.clipboard.writeText(url); toast("링크를 복사했어요"); }
-  catch { window.prompt("아래 주소를 복사해 주세요", url); }
+  try { await navigator.clipboard.writeText(url); toast("링크를 복사했어요. 카톡 등에 붙여 넣어 주세요"); return; } catch {}
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = url; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;opacity:0";
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand("copy"); ta.remove();
+    if (ok) return toast("링크를 복사했어요. 카톡 등에 붙여 넣어 주세요");
+  } catch {}
+  window.prompt("아래 주소를 복사해 주세요", url);
 }
 
 export const ICON = {

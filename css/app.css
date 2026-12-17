@@ -368,3 +368,9 @@ table.preview th, table.preview td { border: 1px solid var(--line); padding: 4px
 .shop-st { font-size: .8rem; margin-top: 6px; }
 .shop-note { margin: 10px 2px 0; font-size: .74rem; color: var(--t3); line-height: 1.5; }
 @media (prefers-color-scheme: dark) { .shop .ic { filter: saturate(.8) brightness(.85); } }
+/* 공유 링크로 들어온 구인구직 글 강조 */
+.card.job.hl { animation: jobHl 2.4s ease-out; }
+@keyframes jobHl { 0%, 40% { box-shadow: 0 0 0 3px var(--ac); } 100% { box-shadow: none; } }
+.job-head { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; }
+.job-head .job-t { flex: 1; min-width: 0; padding-top: 6px; }
+.job-share { flex: none; margin: -2px -8px 0 0; }

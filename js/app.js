@@ -2,8 +2,7 @@
 import { auth, fa } from "./fb.js";
 import { S, onChange, loadSession, isMember, isActive } from "./store.js";
 import { parse, onRoute, go } from "./router.js";
-import { $, esc, toast, closeTopSheet, sheetOpen, shareLink, ICON } from "./util.js";
-import { SITE_URL } from "./config.js";
+import { $, esc, toast, closeTopSheet, sheetOpen, shareLink, appUrl, ICON } from "./util.js";
 import { ListView, DetailView } from "./views/biz.js";
 import { NoticeView } from "./views/notices.js";
 import { JobsView } from "./views/jobs.js";
@@ -72,7 +71,7 @@ function show(r, force = false) {
   } else if (r.name === "biz") {
     current.view = DetailView; DetailView.mount(view, r.id);
   } else {
-    current.view = tab.view; tab.view.mount(view);
+    current.view = tab.view; tab.view.mount(view, r.id);
   }
   renderTabbar();
   setChatVisible(isMember() && r.name !== "admin");
@@ -123,7 +122,7 @@ $("#installBtn").addEventListener("click", async () => {
 
 // ── 공유 · 글자 크기 ───────────────────
 $("#shareBtn").innerHTML = ICON.share;
-$("#shareBtn").onclick = () => shareLink({ title: "사랑하는교회 Biz-net", text: "사랑하는교회 성도 비즈니스 네트워크", url: SITE_URL });
+$("#shareBtn").onclick = () => shareLink({ title: "사랑하는교회 Biz-net", text: "사랑하는교회 성도 비즈니스 네트워크", url: appUrl() });
 const fontBtn = $("#fontBtn");
 fontBtn.innerHTML = ICON.textsize;
 const applyFont = (on) => {

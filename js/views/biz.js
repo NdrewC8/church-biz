@@ -1,9 +1,9 @@
 // 업체 목록 · 상세 · 등록/수정
 import { S, linkedBiz, bizById, myUid, isActive, likes, toggleLike, getMedia, putMedia, deleteMedia, saveBiz, deleteBiz, emit } from "../store.js";
-import { CATS, CAT_MAP, CHURCHES, SITE_URL } from "../config.js";
+import { CATS, CAT_MAP, CHURCHES } from "../config.js";
 import {
   $, $$, esc, nl2br, safeUrl, safeImg, formatPhone, digits, telHref, isMobile, koSort, toast, openSheet, closeSheet,
-  confirmBox, resizeImage, shareLink, fieldError, ICON, okLogo,
+  confirmBox, resizeImage, shareLink, appUrl, fieldError, ICON, okLogo,
 } from "../util.js";
 import { go } from "../router.js";
 
@@ -194,7 +194,7 @@ export const DetailView = {
     `;
     el.querySelector("[data-back]").onclick = () => (history.length > 1 ? history.back() : go("list"));
     el.querySelector("[data-share]").onclick = () =>
-      shareLink({ title: b.name, text: `사랑하는교회 Biz-net · ${b.name}`, url: `${SITE_URL}#biz/${b.id}` });
+      shareLink({ title: b.name, text: `사랑하는교회 Biz-net · ${b.name}`, url: appUrl("biz/" + b.id) });
     el.querySelector("[data-like]").onclick = async () => { try { await toggleLike(b.id); } catch { toast("저장하지 못했어요"); } };
     el.querySelector("[data-map]")?.addEventListener("click", () => mapSheet(b.addr));
     el.querySelector("[data-edit]")?.addEventListener("click", () => openBizForm(b));
