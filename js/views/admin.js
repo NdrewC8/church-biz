@@ -51,7 +51,7 @@ export const AdminView = {
 // ── 통계 ───────────────────────────────
 function stats(body) {
   const linked = S.biz.filter((b) => b.ownerUid);
-  const byCat = CATS.map((c) => [c, linked.filter((b) => b.cat === c.key).length]).filter(([, n]) => n);
+  const byCat = CATS.map((c) => [c, linked.filter((b) => (CAT_MAP[b.cat] ? b.cat : "기타") === c.key).length]).filter(([, n]) => n);
   const max = Math.max(1, ...byCat.map(([, n]) => n));
   const expired = S.jobs.filter(jobExpired);
   body.innerHTML = `

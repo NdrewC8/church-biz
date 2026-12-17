@@ -22,7 +22,7 @@ export const PRIVACY_VERSION = "2026-12";
 export const CHURCHES = ['강릉','경주','광주','구미','남양주','대구','대전','목포','부산','부천','서산','서울','수원','순천','안동','안산','안양','양산','용인','울산','원주','의정부','익산','인천','일산','전주','제주','제천','창원','천안','청주','춘천','통영','평택','포항','화성'];
 export const ROLES = ['성도','집사','안수집사','권사','장로','전도사','목사'];
 
-// 업종 대분류 14개 (v1과 동일, 휴양관은 독립 업종)
+// 업종 대분류 13개 (v1 에서 지교회 뺌 — 예전 '지교회' 업체는 '기타'로 보인다. 휴양관은 독립 업종)
 export const CATS = [
   { key: '식음료',      emoji: '🍽️', color: '#C27A52' },
   { key: '쇼핑/유통',   emoji: '🛍️', color: '#B5677F' },
@@ -36,7 +36,6 @@ export const CATS = [
   { key: '농수산',      emoji: '🌾', color: '#7A9152' },
   { key: '여가/숙박',   emoji: '🏨', color: '#9469A3' },
   { key: '휴양관',      emoji: '🏖️', color: '#4F878B' },
-  { key: '지교회',      emoji: '⛪', color: '#D9798F' },
   { key: '기타',        emoji: '📦', color: '#8B9095' },
 ];
 export const CAT_MAP = Object.fromEntries(CATS.map(c => [c.key, c]));

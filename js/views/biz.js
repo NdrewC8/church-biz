@@ -9,13 +9,13 @@ import { go } from "../router.js";
 
 const F = { q: "", cat: "", church: "", sort: "name", likedOnly: false };
 
-const catOf = (b) => CAT_MAP[b.cat] || CAT_MAP["기타"];
+const catOf = (b) => CAT_MAP[b.cat] || CAT_MAP["기타"]; // 목록에 없는 업종(예전 지교회 등)은 기타
 const ownerLine = (b) =>
   b.recommended ? `⭐ ${(b.recommendBy || "운영자").split(/\s*,\s*/).join("·")} 추천`
-  : b.cat === "지교회" ? "" : [b.ownerChurch && `${b.ownerChurch}교회`, b.ownerName, b.ownerRole].filter(Boolean).join(" ");
+  : [b.ownerChurch && `${b.ownerChurch}교회`, b.ownerName, b.ownerRole].filter(Boolean).join(" ");
 
 function matches(b) {
-  if (F.cat && b.cat !== F.cat) return false;
+  if (F.cat && catOf(b).key !== F.cat) return false;
   if (F.church && !((!b.recommended && b.ownerChurch === F.church) || (b.addr || "").includes(F.church))) return false;
   if (F.likedOnly && !likes().includes(b.id)) return false;
   if (F.q) {
@@ -34,7 +34,7 @@ export function bizCard(b) {
   <article class="card biz-card" data-biz="${esc(b.id)}" tabindex="0" role="button" aria-label="${esc(b.name)} 상세 보기">
     <div class="biz-thumb" style="background:${c.color}1a">${thumb ? `<img src="${thumb}" alt="" loading="lazy">` : c.emoji}</div>
     <div class="biz-main">
-      <span class="cat-badge" style="background:${c.color}">${esc(b.cat)}</span>
+      <span class="cat-badge" style="background:${c.color}">${esc(c.key)}</span>
       <div class="biz-name">${esc(b.name)}</div>
       ${ownerLine(b) ? `<div class="biz-owner${b.recommended ? " rec" : ""}">${esc(ownerLine(b))}</div>` : ""}
       ${b.addr ? `<div class="biz-addr">📍 ${esc(b.addr)}</div>` : ""}
@@ -164,7 +164,7 @@ export const DetailView = {
       </div>
       <div class="gallery${(b.images || []).length === 1 ? " single" : ""}" id="gal" ${(b.images || []).length ? "" : "hidden"}></div>
       <div class="card pad">
-        <span class="cat-badge" style="background:${c.color}">${c.emoji} ${esc(b.cat)}</span>
+        <span class="cat-badge" style="background:${c.color}">${c.emoji} ${esc(c.key)}</span>
         <div class="biz-name" style="font-size:1.3rem">${esc(b.name)}</div>
         ${ownerLine(b) ? `<div class="biz-owner${b.recommended ? " rec" : ""}">${esc(ownerLine(b))}</div>` : ""}
         ${b.recommended ? `<p class="hint" style="margin:6px 0 0">회원 사업체가 아닌 추천 업소예요. 방문 전에 매장에 직접 확인해 주세요.</p>` : ""}
@@ -220,7 +220,7 @@ export function openBizForm(b = null) {
         <input class="input" id="bName" maxlength="60" value="${esc(b?.name)}" required></div>
       <div class="field"><label class="label" for="bCat">업종<span class="req">필수</span></label>
         <select class="select" id="bCat" required><option value="">선택해 주세요</option>
-          ${CATS.map((c) => `<option value="${esc(c.key)}" ${b?.cat === c.key ? "selected" : ""}>${c.emoji} ${esc(c.key)}</option>`).join("")}
+          ${CATS.map((c) => `<option value="${esc(c.key)}" ${b && catOf(b).key === c.key ? "selected" : ""}>${c.emoji} ${esc(c.key)}</option>`).join("")}
         </select></div>
       ${recOk ? `<div class="field rec-box"><label class="check"><input type="checkbox" id="bRec" ${b?.recommended ? "checked" : ""}> ⭐ 추천 업소로 등록 <span class="opt">관리자</span></label>
         <div id="recWrap" ${b?.recommended ? "" : "hidden"}><input class="input" id="bRecBy" maxlength="60" value="${esc(b?.recommendBy)}" placeholder="예: 변승우 목사님, 김옥경 목사님">
