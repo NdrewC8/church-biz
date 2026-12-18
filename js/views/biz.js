@@ -8,6 +8,18 @@ import {
 import { go } from "../router.js";
 
 const F = { q: "", cat: "", church: "", sort: "name", likedOnly: false };
+let catsOpen = false; // 업종 칸: 처음엔 2줄(7개 + 더보기)만
+const CAT_FOLD = 7;
+// 업종 칸(4열 타일): 이모지 위, 이름 아래. "비즈니스/전문서비스"처럼 긴 이름은 / 뒤에서 줄바꿈
+function catTiles() {
+  const all = [{ key: "", emoji: "🗂️", label: "전체" }, ...CATS.map((c) => ({ key: c.key, emoji: c.emoji, label: c.key }))];
+  const selIdx = all.findIndex((c) => c.key === F.cat);
+  const open = catsOpen || selIdx >= CAT_FOLD;
+  const shown = open ? all : all.slice(0, CAT_FOLD);
+  return shown.map((c) => `<button class="cat-tile" data-cat="${esc(c.key)}" aria-pressed="${F.cat === c.key}">
+      <span class="ce" aria-hidden="true">${c.emoji}</span><span class="cl">${esc(c.label).replace("/", "/<wbr>")}</span></button>`).join("")
+    + `<button class="cat-tile more" data-more aria-expanded="${open}"><span class="ce" aria-hidden="true">${open ? "▴" : "▾"}</span><span class="cl">${open ? "접기" : "더보기"}</span></button>`;
+}
 
 const catOf = (b) => CAT_MAP[b.cat] || CAT_MAP["기타"]; // 목록에 없는 업종(예전 지교회 등)은 기타
 const ownerLine = (b) =>
@@ -67,10 +79,7 @@ export const ListView = {
     el.innerHTML = `
       <h1 class="h1">성도 사업체 ${isActive() ? `<button class="btn sm primary" id="addBiz">${ICON.plus} 등록</button>` : ""}</h1>
       <div class="search">${ICON.search}<input class="input" id="q" type="search" placeholder="업체명, 성도명, 지역, 키워드" value="${esc(F.q)}" aria-label="검색"></div>
-      <div class="chips" id="cats" role="group" aria-label="업종">
-        <button class="chip" data-cat="" aria-pressed="${!F.cat}">전체</button>
-        ${CATS.map((c) => `<button class="chip" data-cat="${esc(c.key)}" aria-pressed="${F.cat === c.key}">${c.emoji} ${esc(c.key)}</button>`).join("")}
-      </div>
+      <div class="cat-grid" id="cats" role="group" aria-label="업종">${catTiles()}</div>
       <div class="filter-row">
         <select class="select" id="church" aria-label="교회">
           <option value="">전체 교회</option>
@@ -87,6 +96,7 @@ export const ListView = {
     const rerender = () => this.update();
     $("#q", el).addEventListener("input", (e) => { F.q = e.target.value.trim(); rerender(); });
     $("#cats", el).addEventListener("click", (e) => {
+      if (e.target.closest("[data-more]")) { catsOpen = !catsOpen; $("#cats", el).innerHTML = catTiles(); return; }
       const b = e.target.closest("[data-cat]"); if (!b) return;
       F.cat = b.dataset.cat;
       $$("[data-cat]", el).forEach((x) => x.setAttribute("aria-pressed", x.dataset.cat === F.cat));

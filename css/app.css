@@ -163,7 +163,7 @@ html { overflow-x: clip; }
 .count { font-size: .88rem; color: var(--t2); margin: 10px 2px; }
 
 /* 업체 카드 */
-.biz-list { display: grid; gap: 10px; }
+.biz-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } /* 긴 주소가 카드를 화면 밖으로 늘리지 않게 */
 .biz-card { display: flex; gap: 14px; padding: 14px; cursor: pointer; align-items: flex-start; text-align: left; width: 100%; font: inherit; color: inherit; }
 .biz-thumb {
   flex: none; width: 72px; height: 72px; border-radius: 14px; display: grid; place-items: center; font-size: 2rem;
@@ -383,3 +383,15 @@ table.preview th, table.preview td { border: 1px solid var(--line); padding: 4px
 .seek-who { font-size: 1rem; color: var(--t2); margin-bottom: 6px; }
 .seek-who b { color: var(--t1); font-size: 1.08rem; }
 .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+/* 업종 고르기: 4열 타일(처음엔 2줄 + 더보기) */
+.cat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px 0 4px; }
+.cat-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 70px; padding: 8px 4px; border-radius: 14px; border: 1px solid var(--line); background: var(--card);
+  color: var(--t2); cursor: pointer; text-align: center; line-height: 1.25;
+}
+.cat-tile .ce { font-size: 1.45rem; line-height: 1; }
+.cat-tile .cl { font-size: .8rem; font-weight: 600; word-break: keep-all; }
+.cat-tile[aria-pressed="true"] { background: var(--pl); border-color: var(--p); color: var(--p); }
+.cat-tile.more { background: transparent; border-style: dashed; color: var(--t3); }
+.cat-tile.more .ce { font-size: 1rem; }
