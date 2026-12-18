@@ -1,6 +1,6 @@
 // 업체 목록 · 상세 · 등록/수정
 import { S, linkedBiz, bizById, myUid, isActive, likes, toggleLike, getMedia, putMedia, deleteMedia, saveBiz, deleteBiz, emit } from "../store.js";
-import { CATS, CAT_MAP, CHURCHES } from "../config.js";
+import { CATS, CAT_MAP, CHURCHES, churchName } from "../config.js";
 import {
   $, $$, esc, nl2br, safeUrl, safeImg, formatPhone, digits, telHref, isMobile, koSort, toast, openSheet, closeSheet,
   confirmBox, resizeImage, shareLink, appUrl, fieldError, ICON, okLogo,
@@ -12,7 +12,7 @@ const F = { q: "", cat: "", church: "", sort: "name", likedOnly: false };
 const catOf = (b) => CAT_MAP[b.cat] || CAT_MAP["기타"]; // 목록에 없는 업종(예전 지교회 등)은 기타
 const ownerLine = (b) =>
   b.recommended ? `⭐ ${(b.recommendBy || "운영자").split(/\s*,\s*/).join("·")} 추천`
-  : [b.ownerChurch && `${b.ownerChurch}교회`, b.ownerName, b.ownerRole].filter(Boolean).join(" ");
+  : [churchName(b.ownerChurch), b.ownerName, b.ownerRole].filter(Boolean).join(" ");
 
 function matches(b) {
   if (F.cat && catOf(b).key !== F.cat) return false;
@@ -72,9 +72,9 @@ export const ListView = {
         ${CATS.map((c) => `<button class="chip" data-cat="${esc(c.key)}" aria-pressed="${F.cat === c.key}">${c.emoji} ${esc(c.key)}</button>`).join("")}
       </div>
       <div class="filter-row">
-        <select class="select" id="church" aria-label="지교회">
-          <option value="">전체 지교회</option>
-          ${CHURCHES.map((c) => `<option ${F.church === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+        <select class="select" id="church" aria-label="교회">
+          <option value="">전체 교회</option>
+          ${CHURCHES.map((c) => `<option value="${esc(c)}" ${F.church === c ? "selected" : ""}>${esc(churchName(c))}</option>`).join("")}
         </select>
         <select class="select" id="sort" aria-label="정렬">
           <option value="name" ${F.sort === "name" ? "selected" : ""}>이름순</option>

@@ -60,6 +60,13 @@ app.json.ensure_ascii = False
 _db = None
 
 
+
+def church_name(c):
+    """서울 → 서울본교회, 그 외 → ○○지교회 (앱 표시와 같게)"""
+    if not c or c.endswith("교회"):
+        return c or ""
+    return "서울본교회" if c == "서울" else c + "지교회"
+
 def db():
     global _db
     if _db is None:
@@ -226,7 +233,7 @@ def build_context(q):
         rec = f" | ⭐ {b.get('recommendBy')} 추천" if b.get("recommended") else ""
         kw = ", ".join(b.get("kw") or [])
         out.append(f"[업체] {b.get('name')} | 업종: {CAT_ALIAS.get(b.get('cat'), b.get('cat'))} | 지역: {str(b.get('addr', ''))[:40]}"
-                   f" | 교회: {b.get('ownerChurch', '')}{rec}{' | 키워드: ' + kw if kw else ''}"
+                   f" | 교회: {church_name(b.get('ownerChurch', ''))}{rec}{' | 키워드: ' + kw if kw else ''}"
                    f" | 소개: {(b.get('desc') or '')[:200]}")
     if any(w in q for w in ("업종", "몇 개", "몇개", "카테고리", "분야")):
         cats = defaultdict(int)
@@ -366,7 +373,7 @@ def api_notify_signup():
         return jsonify(ok=True)
     m = g.member
     # 가입은 승인 없이 바로 이용. 휴대폰 번호 등 자세한 명단은 매일 아침 daily_signups.py 가 보낸다
-    notify.send(f"🙋 Biz-net 신규 가입\n{m.get('name','')} {m.get('role','')} · {m.get('church','')}\n"
+    notify.send(f"🙋 Biz-net 신규 가입\n{m.get('name','')} {m.get('role','')} · {church_name(m.get('church',''))}\n"
                 f"가짜로 보이면 앱 관리자 > 회원에서 '이용 정지'해 주세요.")
     return jsonify(ok=True)
 

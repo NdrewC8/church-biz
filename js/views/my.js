@@ -1,14 +1,14 @@
 // 로그인 · 가입 · 마이페이지
 import { S, myBiz, likes, bizById, isActive, updateMyProfile, findClaimable, claimBiz, deleteBiz, deleteJob, deleteMedia, markReqsRead, deleteReq, markAppsRead, deleteApp } from "../store.js";
 import { login, join, logout, changePassword, withdraw, checkPassword, authMsg, createProfile } from "../auth.js";
-import { CHURCHES, ROLES, TERMS, KAKAO_OPENCHAT } from "../config.js";
+import { CHURCHES, ROLES, TERMS, KAKAO_OPENCHAT, churchName } from "../config.js";
 import { $, $$, esc, nl2br, formatPhone, digits, isMobile, toast, openSheet, closeSheet, confirmBox, fieldError, ICON, telHref, ago } from "../util.js";
 import { go } from "../router.js";
 import { bizCard, bindBizCards, openBizForm } from "./biz.js";
 import { auth } from "../fb.js";
 
-const sel = (id, list, val, ph) =>
-  `<select class="select" id="${id}"><option value="">${ph}</option>${list.map((x) => `<option ${x === val ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
+const sel = (id, list, val, ph, label = (x) => x) =>
+  `<select class="select" id="${id}"><option value="">${ph}</option>${list.map((x) => `<option value="${esc(x)}" ${x === val ? "selected" : ""}>${esc(label(x))}</option>`).join("")}</select>`;
 const pwField = (id, label, ac, hint = "") => `
   <div class="field"><label class="label" for="${id}">${label}</label>
     <div class="pw-wrap"><input class="input" type="password" id="${id}" autocomplete="${ac}">
@@ -90,7 +90,7 @@ export function openJoin() {
         <p class="hint">로그인 아이디로 쓰여요. 운영자 외에는 볼 수 없어요.</p></div>
       ${pwField("jPw", '비밀번호<span class="req">필수</span>', "new-password", '<p class="hint">8자 이상, 영문과 숫자를 함께</p>')}
       ${pwField("jPw2", '비밀번호 확인<span class="req">필수</span>', "new-password")}
-      <div class="field"><label class="label" for="jChurch">등록 교회<span class="req">필수</span></label>${sel("jChurch", CHURCHES, "", "선택해 주세요")}</div>
+      <div class="field"><label class="label" for="jChurch">등록 교회<span class="req">필수</span></label>${sel("jChurch", CHURCHES, "", "선택해 주세요", churchName)}</div>
       <div class="field"><label class="label" for="jRole">직분<span class="req">필수</span></label>${sel("jRole", ROLES, "", "선택해 주세요")}</div>
       <div class="field"><label class="label" for="jNo">교번<span class="opt">선택</span></label><input class="input" id="jNo" maxlength="30"></div>
       ${termsHtml()}
@@ -187,7 +187,7 @@ function openProfile() {
       <div class="field"><label class="label" for="eName">이름</label><input class="input" id="eName" maxlength="30" value="${esc(m.name)}"></div>
       <div class="field"><span class="label">휴대폰 번호</span><div class="input" style="background:var(--card2)">${esc(formatPhone(m.phone))}</div>
         <p class="hint">로그인 아이디라서 직접 바꿀 수 없어요. 번호가 바뀌었으면 운영자에게 문의해 주세요.</p></div>
-      <div class="field"><label class="label" for="eChurch">등록 교회</label>${sel("eChurch", CHURCHES, m.church, "선택")}</div>
+      <div class="field"><label class="label" for="eChurch">등록 교회</label>${sel("eChurch", CHURCHES, m.church, "선택", churchName)}</div>
       <div class="field"><label class="label" for="eRole">직분</label>${sel("eRole", ROLES, m.role, "선택")}</div>
       <div class="field"><label class="label" for="eNo">교번</label><input class="input" id="eNo" maxlength="30" value="${esc(m.no)}"></div>
       <label class="check"><input type="checkbox" id="eMkt" ${m.consent?.marketing ? "checked" : ""}> 마케팅·알림 수신 동의 (선택)</label>
@@ -241,7 +241,7 @@ function profileFixHtml() {
   return `<div class="card pad"><h2 class="h2" style="margin-top:0">가입 정보를 마저 입력해 주세요</h2>
     <form id="fx" novalidate>
       <div class="field"><label class="label" for="fName">이름</label><input class="input" id="fName" maxlength="30"></div>
-      <div class="field"><label class="label" for="fChurch">등록 교회</label>${sel("fChurch", CHURCHES, "", "선택")}</div>
+      <div class="field"><label class="label" for="fChurch">등록 교회</label>${sel("fChurch", CHURCHES, "", "선택", churchName)}</div>
       <div class="field"><label class="label" for="fRole">직분</label>${sel("fRole", ROLES, "", "선택")}</div>
       ${termsHtml()}
       <p class="err" id="fErr"></p><button class="btn primary block">완료</button>
@@ -258,7 +258,7 @@ function appHtml() {
     <div class="stack" id="apps">${list.map((r) => `
       <div class="card pad rq-card${r.read ? "" : " unread"}">
         <div style="font-weight:700">${r.read ? "" : '<span class="dot" aria-label="새 지원"></span>'}🙋 ${esc(r.fromName)} ${esc(r.fromRole)}</div>
-        <div class="muted small">${r.fromChurch ? esc(r.fromChurch) + "교회 · " : ""}${esc(ago(r.createdAt))}</div>
+        <div class="muted small">${r.fromChurch ? esc(churchName(r.fromChurch)) + " · " : ""}${esc(ago(r.createdAt))}</div>
         <div class="small" style="margin-top:4px">지원한 글: ${esc(r.jobTitle)}</div>
         <div class="req-msg"><b class="small">소개</b><br>${nl2br(r.intro)}</div>
         ${r.career ? `<div class="req-msg"><b class="small">경력·자격</b><br>${nl2br(r.career)}</div>` : ""}
@@ -281,7 +281,7 @@ function reqHtml() {
     <div class="stack" id="reqs">${list.map((r) => `
       <div class="card pad rq-card${r.read ? "" : " unread"}">
         <div style="font-weight:700">${r.read ? "" : '<span class="dot" aria-label="새 요청"></span>'}🏪 ${esc(r.bizName)}</div>
-        <div class="muted small">${esc(r.fromName)} ${esc(r.fromRole)}${r.fromChurch ? " · " + esc(r.fromChurch) + "교회" : ""} · ${esc(ago(r.createdAt))}</div>
+        <div class="muted small">${esc(r.fromName)} ${esc(r.fromRole)}${r.fromChurch ? " · " + esc(churchName(r.fromChurch)) : ""} · ${esc(ago(r.createdAt))}</div>
         <div class="small" style="margin-top:4px">글: ${esc(r.jobTitle)}</div>
         ${r.message ? `<p class="req-msg">${nl2br(r.message)}</p>` : ""}
         <a class="btn block call" style="margin-top:10px" href="${telHref(r.fromPhone)}">${ICON.phone} ${esc(formatPhone(r.fromPhone))} 전화하기</a>
@@ -323,7 +323,7 @@ export const MyView = {
           <div class="avatar" aria-hidden="true">${esc((m.name || "?").slice(0, 1))}</div>
           <div style="flex:1;min-width:0">
             <div style="font-weight:800;font-size:1.15rem">${esc(m.name)} <span class="muted small">${esc(m.role)}</span></div>
-            <div class="muted small">${m.church ? esc(m.church) + "교회 · " : ""}${esc(formatPhone(m.phone))}</div>
+            <div class="muted small">${m.church ? esc(churchName(m.church)) + " · " : ""}${esc(formatPhone(m.phone))}</div>
             <div style="margin-top:6px">${S.isAdmin ? '<span class="status ok">🛡️ 관리자</span>' : m.approved ? "" : '<span class="status wait">⛔ 이용 정지</span>'}</div>
           </div>
         </div>

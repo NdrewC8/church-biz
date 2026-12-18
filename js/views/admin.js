@@ -4,7 +4,7 @@ import {
   S, setBlocked, markNotifsRead, answerChatQ, dismissChatQ, importBizRows, exportAll, deleteBiz, transferBiz, activeJobs, jobExpired, deleteJob, shopLinks, saveShop, saveAppLogo,
 } from "../store.js";
 import { api } from "../auth.js";
-import { CATS, CAT_MAP } from "../config.js";
+import { CATS, CAT_MAP, churchName } from "../config.js";
 import { $, $$, esc, safeUrl, ago, resizeImage, okLogo, formatPhone, digits, isMobile, fmtDate, koSort, toast, openSheet, closeSheet, confirmBox, downloadText, promptBox } from "../util.js";
 import { openBizForm } from "./biz.js";
 import { go } from "../router.js";
@@ -95,7 +95,7 @@ function members(body) {
     <div class="count">${list.length}명</div>
     <div class="card" id="mlist">${list.map((m) => `
       <div class="row-item">
-        <div class="grow">${isNew(m) ? "🆕 " : ""}<b>${esc(m.name)}</b> ${m.approved ? "" : '<span class="status wait">정지</span>'} <span class="sub">${esc(m.role)} · ${esc(m.church)}${m.no ? " · " + esc(m.no) : ""}</span>
+        <div class="grow">${isNew(m) ? "🆕 " : ""}<b>${esc(m.name)}</b> ${m.approved ? "" : '<span class="status wait">정지</span>'} <span class="sub">${esc(m.role)} · ${esc(churchName(m.church))}${m.no ? " · " + esc(m.no) : ""}</span>
           <div class="sub">${esc(formatPhone(m.phone))} · 가입 ${esc(fmtDate(m.createdAt))} ${m.mustChangePw ? "· 🔑변경필요" : ""}</div></div>
         <div class="row-actions">
           ${m.approved ? `<button class="btn sm ghost" data-block="${esc(m.id)}" style="color:var(--danger)">이용 정지</button>` : `<button class="btn sm soft" data-unblock="${esc(m.id)}">정지 해제</button>`}
@@ -125,7 +125,7 @@ function members(body) {
 function memberMenu(m) {
   if (!m) return;
   const bd = openSheet(`
-    <p><b>${esc(m.name)}</b> ${esc(m.role)} · ${esc(m.church)}<br><span class="muted small">${esc(formatPhone(m.phone))}</span></p>
+    <p><b>${esc(m.name)}</b> ${esc(m.role)} · ${esc(churchName(m.church))}<br><span class="muted small">${esc(formatPhone(m.phone))}</span></p>
     <div class="card menu">
       <button data-reset>🔑 임시 비밀번호 발급 <span>›</span></button>
       <button class="danger" data-del>회원 삭제 <span>›</span></button>
@@ -208,7 +208,7 @@ function transferSheet(b) {
   inp.oninput = () => {
     inp.value = formatPhone(inp.value);
     who = S.members.find((m) => m.phone === digits(inp.value)) || null;
-    info.textContent = who ? `→ ${who.name} ${who.role} · ${who.church}교회` : digits(inp.value).length >= 10 ? "이 번호로 가입한 회원이 없어요" : "";
+    info.textContent = who ? `→ ${who.name} ${who.role} · ${churchName(who.church)}` : digits(inp.value).length >= 10 ? "이 번호로 가입한 회원이 없어요" : "";
     go_.disabled = !who;
   };
   go_.onclick = async () => {

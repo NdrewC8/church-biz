@@ -26,6 +26,13 @@ import shop_check
 KST = timezone(timedelta(hours=9))
 
 
+
+def church_name(c):
+    """서울 → 서울본교회, 그 외 → ○○지교회 (앱 표시와 같게)"""
+    if not c or c.endswith("교회"):
+        return c or ""
+    return "서울본교회" if c == "서울" else c + "지교회"
+
 def load_env(path=".env"):
     # systemd 는 EnvironmentFile 로 넣어 주지만, 손으로 실행할 때도 같은 설정을 쓰도록
     if not os.path.exists(path):
@@ -96,7 +103,7 @@ def build(db, hours):
         warn += bool(fl)
         t = parse_time(m.get("createdAt")).astimezone(KST)
         lines.append(
-            f"{'⚠️' if fl else '·'} {i}. {m.get('name','')} {m.get('role','')} · {m.get('church','')}교회"
+            f"{'⚠️' if fl else '·'} {i}. {m.get('name','')} {m.get('role','')} · {church_name(m.get('church',''))}"
             f"{' · 교번 ' + str(m['no']) if m.get('no') else ''}\n"
             f"   {fmt_phone(m.get('phone'))} · {t:%m/%d %H:%M} 가입"
             f"{' · 사업체: ' + ', '.join(bz) if bz else ''}"

@@ -1,6 +1,6 @@
 // 구인구직: v1의 구인(사업체 명의) + 새로 추가한 구직(회원 누구나). 게시 기간 10일.
 import { S, activeJobs, myBiz, myUid, isActive, bizById, saveJob, deleteJob, sendContactRequest, sendApplication, maskName } from "../store.js";
-import { JOB_TYPES, JOB_DAYS } from "../config.js";
+import { JOB_TYPES, JOB_DAYS, churchName } from "../config.js";
 import { $, $$, esc, fmtDate, ago, toast, openSheet, closeSheet, confirmBox, fieldError, telHref, formatPhone, ICON, shareLink, appUrl } from "../util.js";
 import { go } from "../router.js";
 
@@ -105,7 +105,7 @@ function jobCard(j) {
   const secs = j.kind === "seek" ? SEEK_SECTIONS : SECTIONS;
   return `
   <article class="card job" id="job-${esc(j.id)}">
-    ${j.kind === "seek" ? `<div class="seek-who">🙋 <b>${esc(j.authorName)}</b>${[j.gender, j.age ? j.age + "세" : "", j.authorChurch ? j.authorChurch + "교회" : ""].filter(Boolean).map((x) => ` · ${esc(x)}`).join("")}</div>` : ""}
+    ${j.kind === "seek" ? `<div class="seek-who">🙋 <b>${esc(j.authorName)}</b>${[j.gender, j.age ? j.age + "세" : "", churchName(j.authorChurch)].filter(Boolean).map((x) => ` · ${esc(x)}`).join("")}</div>` : ""}
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       ${j.type ? `<span class="type-badge">${esc(j.type)}</span>` : ""}
       ${dday(j) ? `<span class="dday">${esc(dday(j))}</span>` : ""}
@@ -122,7 +122,7 @@ function jobCard(j) {
     </div>
     ${secs.filter(([k]) => j[k]).map(([k, label]) => `<div class="job-sec"><b>${label}</b><p>${esc(j[k])}</p></div>`).join("")}
     <div class="job-meta" style="margin-top:12px">
-      <span>${j.kind === "seek" ? "" : esc(j.authorChurch ? j.authorChurch + "교회 " : "") + esc(j.authorName) + " · "}${esc(ago(j.createdAt))}</span>
+      <span>${j.kind === "seek" ? "" : esc(j.authorChurch ? churchName(j.authorChurch) + " " : "") + esc(j.authorName) + " · "}${esc(ago(j.createdAt))}</span>
     </div>
     <div class="btn-row" style="margin-top:12px">
       ${tel ? `<a class="btn sm call" href="${telHref(tel)}">${ICON.phone} 전화하기</a>` : ""}
