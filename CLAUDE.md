@@ -55,7 +55,7 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 | biz_media/{id} | data(data URL, <1MB), ownerUid, kind | 회원(ID로 단건만, 목록은 관리자) | 활성 회원 생성, 본인·관리자 삭제 |
 | biz_contact_requests/{jobId}_{fromUid} | jobId, jobTitle, seekerUid, bizId, bizName, fromUid, fromName, fromRole, fromChurch, fromPhone, message, read, createdAt | 받은 구직자·보낸 사람·관리자 | 사업체(추천 업소 제외)를 가진 활성 회원이 seek 글에 생성(이름·번호는 본인 값), 구직자는 read 만 수정, 양쪽 삭제 |
 | biz_applications/{jobId}_{fromUid} | jobId, jobTitle, ownerUid(받는 사장님), bizId, bizName, fromUid, fromName, fromRole, fromChurch, fromPhone, intro(필수), career, avail, seekJobId?, seekJobTitle?, read, createdAt | 받은 사장님·지원자·관리자 | 활성 회원이 남의 hire 글에 생성(이름·번호는 본인 값, 첨부 구직 글은 본인 것), 사장님은 read 만 수정, 양쪽 삭제 |
-| biz_config/shop · shop_status · app_logos | shop: links[{name, icon, url, color?, logo?(data URL)}] ≤12, updatedAt, updatedBy / shop_status: at, results[{name,url,state,reason}] | 회원·관리자 | shop·app_logos{naver,kakao,tmap} 는 관리자 저장(서버도 빈 로고를 채움), shop_status 는 서버(관리자 SDK)만 |
+| biz_config/shop · shop_status · app_logos | shop: links[{name, icon, url, color?, logo?(data URL)}] ≤12, updatedAt, updatedBy / shop_status: at, results[{name,url,state,reason}] | shop 은 누구나(매매주 앱 하단에서도 사용), 나머지는 회원·관리자 | shop·app_logos{naver,kakao,tmap} 는 관리자 저장(서버도 빈 로고를 채움), shop_status 는 서버(관리자 SDK)만 |
 | biz_notifications | 신규 가입 알림 (전화번호 없음) | 관리자 | 가입자 본인 생성 |
 | biz_chat_questions / biz_chat_qa | 챗봇 확인요청 질문 / 운영자 답변(FAQ) | 관리자 | 서버 / 관리자 |
 | data/*, notifications | **v1 데이터 (전환 기간만 열려 있음)** | | |
@@ -65,6 +65,7 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 - 업종: config.js `CATS` 13개(지교회 뺌). 이름을 바꾸면 `CAT_ALIAS`(앱)·biznet_api.py `CAT_ALIAS`·migrate 스크립트에 옛 이름을 남긴다(예: 비즈니스 → 비즈니스/전문서비스).
 - 지도 앱 로고(업체 상세 길찾기): biz_config/app_logos. 서버가 매일 비어 있는 로고를 받고, 관리 > 🛍️ 쇼핑 아래에서 직접 올릴 수 있다.
 - 제휴 쇼핑: 공지 탭 아래 2열 쇼핑 칸. 링크는 관리 > 🛍️ 쇼핑에서 바꾸고(biz_config/shop, 없으면 config.js `SHOP_LINKS`), 매일 09시 보고서에 점검 결과(❌ 교체 필요 / ❔ 자동 확인 불가)가 붙는다. 제휴 표기 문구 `SHOP_NOTICE` 는 빼지 말 것(쿠팡·네이버 등 필수). 로고: CSP 상 외부 이미지 불가 → 서버(shop_check.fill_logos)가 매일 로고 없는 칸에 쇼핑몰 홈 아이콘을 data URL 로 채우고, 관리자는 직접 올리거나 지울 수 있다.
+- 매매주 앱(www.everydaywjesus.com) 맨 아래에도 같은 쇼핑 칸이 있다. biz_config/shop 을 읽어 쓰므로 여기서 바꾸면 양쪽에 반영된다(못 읽으면 매매주 index.html 의 SHOP_DEFAULT).
 - 가입자 검수: `server/daily_signups.py` 가 매일 09:00(KST) 최근 24시간 가입자 명단(번호 포함 CSV)을 운영자 텔레그램으로 보냄.
   이상한 이름·번호 패턴·동명이인·사업체 과다 등록은 ⚠️ 표시. systemd 타이머 `biznet-daily.timer`.
 - 미연결 업체에는 v1 명단·CSV의 사장님 이름·번호가 들어 있다. 회원 앱은 `where("ownerUid","!=",null)` 로만 구독하고,
@@ -103,7 +104,7 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 - `firebase emulators:start --only firestore,auth --project church-biz` + `python3 -m http.server 8000`
   → http://127.0.0.1:8000/?emu=1
 - 관리자 만들기(에뮬레이터): Firestore 에뮬레이터 REST 에 `Authorization: Bearer owner` 로 `biz_admins/{uid}` 생성.
-- 규칙 테스트: @firebase/rules-unit-testing 으로 회원/이용 정지/관리자/비회원 케이스 확인(2026-12 기준 117개 통과).
+- 규칙 테스트: @firebase/rules-unit-testing 으로 회원/이용 정지/관리자/비회원 케이스 확인(2026-12 기준 120개 통과).
 - 일일 명단 미리보기: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 python3 server/daily_signups.py --print` (텔레그램 발송 안 함).
 - 시트(`openSheet`)는 history 로 닫힌다. 시트를 닫고 화면을 옮길 땐 `closeSheet().then(() => go(...))` 처럼 닫힘을 기다릴 것.
 

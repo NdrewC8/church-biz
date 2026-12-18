@@ -204,7 +204,8 @@ service cloud.firestore {
     // 설정: shop = 공지 탭 아래 제휴 쇼핑 링크(관리자 저장), shop_status = 서버가 매일 확인한 결과(서버만 씀),
     //       app_logos = 지도 앱 로고(관리자·서버)
     match /biz_config/{cid} {
-      allow read: if isMember() || isBizAdmin();
+      // shop(제휴 쇼핑 링크)은 공개 정보라 누구나 읽는다 — 매매주 앱 하단에서도 같은 목록을 쓴다.
+      allow read: if cid == 'shop' || isMember() || isBizAdmin();
       allow write: if isBizAdmin() && (
         (cid == 'shop'
           && request.resource.data.keys().hasOnly(['links', 'updatedAt', 'updatedBy'])
