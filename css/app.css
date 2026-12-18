@@ -85,7 +85,10 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 }
 
 /* ── 본문 ───────────────────────── */
-main { max-width: 720px; margin: 0 auto; padding: 16px 16px 110px; /* 채팅 버튼에 마지막 카드가 가리지 않게 */ outline: none; }
+main { max-width: 720px; margin: 0 auto; padding: 16px 16px 110px; /* 채팅 버튼에 마지막 카드가 가리지 않게 */ outline: none;
+  /* 화면 전환 애니메이션(옆으로 24px)이 화면 밖으로 삐져나가 휴대폰이 페이지를 옆으로 밀거나 축소하지 않게 */
+  overflow-x: clip; touch-action: pan-y pinch-zoom; }
+html { overflow-x: clip; }
 .view-enter-r { animation: inR .22s ease-out; }
 .view-enter-l { animation: inL .22s ease-out; }
 @keyframes inR { from { opacity: 0; transform: translateX(24px); } }
@@ -376,3 +379,7 @@ table.preview th, table.preview td { border: 1px solid var(--line); padding: 4px
 .job-head { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; }
 .job-head .job-t { flex: 1; min-width: 0; padding-top: 6px; }
 .job-share { flex: none; margin: -2px -8px 0 0; }
+/* 구직 글: 맨 위에 가린 이름·성별·나이·교회 */
+.seek-who { font-size: 1rem; color: var(--t2); margin-bottom: 6px; }
+.seek-who b { color: var(--t1); font-size: 1.08rem; }
+.field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

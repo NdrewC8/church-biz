@@ -105,6 +105,7 @@ function jobCard(j) {
   const secs = j.kind === "seek" ? SEEK_SECTIONS : SECTIONS;
   return `
   <article class="card job" id="job-${esc(j.id)}">
+    ${j.kind === "seek" ? `<div class="seek-who">🙋 <b>${esc(j.authorName)}</b>${[j.gender, j.age ? j.age + "세" : "", j.authorChurch ? j.authorChurch + "교회" : ""].filter(Boolean).map((x) => ` · ${esc(x)}`).join("")}</div>` : ""}
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       ${j.type ? `<span class="type-badge">${esc(j.type)}</span>` : ""}
       ${dday(j) ? `<span class="dday">${esc(dday(j))}</span>` : ""}
@@ -121,7 +122,7 @@ function jobCard(j) {
     </div>
     ${secs.filter(([k]) => j[k]).map(([k, label]) => `<div class="job-sec"><b>${label}</b><p>${esc(j[k])}</p></div>`).join("")}
     <div class="job-meta" style="margin-top:12px">
-      <span>${esc(j.authorChurch ? j.authorChurch + "교회 " : "")}${esc(j.authorName)} · ${esc(ago(j.createdAt))}</span>
+      <span>${j.kind === "seek" ? "" : esc(j.authorChurch ? j.authorChurch + "교회 " : "") + esc(j.authorName) + " · "}${esc(ago(j.createdAt))}</span>
     </div>
     <div class="btn-row" style="margin-top:12px">
       ${tel ? `<a class="btn sm call" href="${telHref(tel)}">${ICON.phone} 전화하기</a>` : ""}
@@ -216,6 +217,12 @@ export function openJobForm(j = null, k = j?.kind || "hire") {
     <form id="jForm" novalidate>
       ${k === "hire" ? `<div class="field"><label class="label" for="jBiz">사업체<span class="req">필수</span></label>
         <select class="select" id="jBiz">${bizList.map((b) => `<option value="${esc(b.id)}" ${j?.bizId === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></div>` : ""}
+      ${k === "seek" ? `<div class="field-row">
+        <div class="field"><label class="label" for="jGender">성별<span class="req">필수</span></label>
+          <select class="select" id="jGender"><option value="">선택</option>${["남", "여"].map((g) => `<option ${j?.gender === g ? "selected" : ""}>${g}</option>`).join("")}</select></div>
+        <div class="field"><label class="label" for="jAge">나이<span class="req">필수</span></label>
+          <input class="input" id="jAge" type="number" inputmode="numeric" min="14" max="99" value="${esc(j?.age ?? "")}" placeholder="예: 45"></div>
+      </div>` : ""}
       <div class="field"><label class="label" for="jTitle">제목<span class="req">필수</span></label>
         <input class="input" id="jTitle" maxlength="80" value="${esc(j?.title)}" placeholder="${k === "hire" ? "예: 주방 보조 구합니다" : "예: 경리·회계 업무 구합니다"}"></div>
       <div class="field"><label class="label" for="jType">고용 형태</label>
@@ -245,6 +252,11 @@ export function openJobForm(j = null, k = j?.kind || "hire") {
     secs.forEach(([key]) => (data[key] = v("#j_" + key)));
     if (k === "hire") { data.bizId = v("#jBiz"); data.deadline = v("#jDead"); data.allowCall = !!$("#jCall", bd)?.checked; }
     const err = $("#jErr", bd), bad = (s, m) => fieldError(bd, s, m, err);
+    if (k === "seek") {
+      data.gender = v("#jGender"); data.age = parseInt(v("#jAge"), 10);
+      if (!data.gender) return bad("#jGender", "성별을 골라 주세요");
+      if (!(data.age >= 14 && data.age <= 99)) return bad("#jAge", "나이를 숫자로 적어 주세요(14~99)");
+    }
     if (!data.title) return bad("#jTitle", "제목을 입력해 주세요");
     if (!data.duty) return bad("#j_duty", `${secs[0][1]}를 입력해 주세요`);
     if (data.deadline && (data.deadline < today || data.deadline > maxDay)) return bad("#jDead", `마감일은 오늘부터 ${maxDay} 사이로 골라 주세요`);

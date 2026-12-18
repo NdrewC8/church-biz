@@ -50,7 +50,7 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 | biz_blocked/{phone} | 이용 정지 번호 (이 번호로는 재가입 불가) | 관리자 | 관리자 |
 | biz_admins/{uid} | 관리자 표시 | 본인 | 없음(콘솔) |
 | biz_businesses/{id} | name, cat, ownerUid, ownerName/Church/Role, mobile, mobilePublic, bizPhone, addr, desc, web, regNo, kw[], images[mediaId], thumb, claimPhone, recommended, recommendBy | 회원(연결된 업체만), 미연결 업체는 관리자·같은 번호 본인만 | 활성 회원(본인 것)·관리자 |
-| biz_jobs/{id} | kind(hire/seek), title, duty, qual, pref, cond, type, salary, location, deadline, bizId, ownerUid, expiresAt | 회원 | 활성 회원·관리자. hire 는 본인 사업체만. contactPhone 금지, seek 글 authorName 은 가린 이름(김○○)만. hire 의 allowCall(bool)=true 일 때만 카드에 전화하기 |
+| biz_jobs/{id} | kind(hire/seek), title, duty, qual, pref, cond, type, salary, location, deadline, bizId, ownerUid, expiresAt | 회원 | 활성 회원·관리자. hire 는 본인 사업체만. contactPhone 금지, seek 글 authorName 은 가린 이름(김○○)만. hire 의 allowCall(bool)=true 일 때만 카드에 전화하기. seek 는 gender(남/여)·age(int 14~99) |
 | biz_notices/{id} | title, content, pinned, images[], files[{id,name,size,type}], link{label,url} | 회원 | 관리자 |
 | biz_media/{id} | data(data URL, <1MB), ownerUid, kind | 회원(ID로 단건만, 목록은 관리자) | 활성 회원 생성, 본인·관리자 삭제 |
 | biz_contact_requests/{jobId}_{fromUid} | jobId, jobTitle, seekerUid, bizId, bizName, fromUid, fromName, fromRole, fromChurch, fromPhone, message, read, createdAt | 받은 구직자·보낸 사람·관리자 | 사업체(추천 업소 제외)를 가진 활성 회원이 seek 글에 생성(이름·번호는 본인 값), 구직자는 read 만 수정, 양쪽 삭제 |
@@ -103,7 +103,7 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 - `firebase emulators:start --only firestore,auth --project church-biz` + `python3 -m http.server 8000`
   → http://127.0.0.1:8000/?emu=1
 - 관리자 만들기(에뮬레이터): Firestore 에뮬레이터 REST 에 `Authorization: Bearer owner` 로 `biz_admins/{uid}` 생성.
-- 규칙 테스트: @firebase/rules-unit-testing 으로 회원/이용 정지/관리자/비회원 케이스 확인(2026-12 기준 113개 통과).
+- 규칙 테스트: @firebase/rules-unit-testing 으로 회원/이용 정지/관리자/비회원 케이스 확인(2026-12 기준 117개 통과).
 - 일일 명단 미리보기: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 python3 server/daily_signups.py --print` (텔레그램 발송 안 함).
 - 시트(`openSheet`)는 history 로 닫힌다. 시트를 닫고 화면을 옮길 땐 `closeSheet().then(() => go(...))` 처럼 닫힘을 기다릴 것.
 

@@ -125,6 +125,9 @@ service cloud.firestore {
           && !('contactPhone' in d)
           // 구인 글: 지원자가 바로 전화할 수 있게 할지(기본은 '지원하기'만)
           && (!('allowCall' in d) || d.allowCall is bool)
+          // 구직 글: 성별·나이
+          && (!('gender' in d) || d.gender in ['남', '여'])
+          && (!('age' in d) || (d.age is int && d.age >= 14 && d.age <= 99))
           // 구직 글 작성자 이름은 가려서 저장(김○○)
           && (d.kind != 'seek' || isBizAdmin() || (d.authorName is string && d.authorName.matches('^.○+$')));
       }
