@@ -22,8 +22,12 @@ function catTiles() {
 }
 
 const catOf = (b) => CAT_MAP[b.cat] || CAT_MAP["기타"]; // 목록에 없는 업종(예전 지교회 등)은 기타
+// 교회가 직접 운영하는 곳(추천인 칸에 '운영'이 들어 있음, 예: 사랑하는교회 운영)
+const churchRun = (b) => b.recommended && /운영/.test(b.recommendBy || "");
+// 전화 버튼 이름: 휴양관은 예약 전화
+const callLabel = (b) => (CAT_MAP[b.cat]?.key === "휴양관" ? "예약 전화" : "매장 전화");
 const ownerLine = (b) =>
-  b.recommended ? (/운영$/.test(b.recommendBy || "") ? `⛪ ${b.recommendBy}` : `⭐ ${(b.recommendBy || "운영자").split(/\s*,\s*/).join("·")} 추천`)
+  b.recommended ? (churchRun(b) ? `⛪ ${(b.recommendBy || "").trim().replace(/\s*추천$/, "")}` : `⭐ ${(b.recommendBy || "운영자").split(/\s*,\s*/).join("·")} 추천`)
   : [churchName(b.ownerChurch), b.ownerName, b.ownerRole].filter(Boolean).join(" ");
 
 function matches(b) {
@@ -185,10 +189,10 @@ export const DetailView = {
         <span class="cat-badge" style="background:${c.color}">${c.emoji} ${esc(c.key)}</span>
         <div class="biz-name" style="font-size:1.3rem">${esc(b.name)}</div>
         ${ownerLine(b) ? `<div class="biz-owner${b.recommended ? " rec" : ""}">${esc(ownerLine(b))}</div>` : ""}
-        ${b.recommended ? `<p class="hint" style="margin:6px 0 0">회원 사업체가 아닌 추천 업소예요. 방문 전에 매장에 직접 확인해 주세요.</p>` : ""}
+        ${b.recommended ? `<p class="hint" style="margin:6px 0 0">${churchRun(b) ? "교회가 직접 운영하는 곳이에요. 이용 전에 전화로 확인해 주세요." : "회원 사업체가 아닌 추천 업소예요. 방문 전에 매장에 직접 확인해 주세요."}</p>` : ""}
         <div class="call-row">
           ${showMobile ? `<a class="btn call" href="${telHref(b.mobile)}">${ICON.phone} 휴대폰</a>` : ""}
-          ${b.bizPhone ? `<a class="btn call2" href="${telHref(b.bizPhone)}">${ICON.phone} 매장 전화</a>` : ""}
+          ${b.bizPhone ? `<a class="btn call2" href="${telHref(b.bizPhone)}">${ICON.phone} ${callLabel(b)}</a>` : ""}
         </div>
         <dl class="info-rows">
           ${showMobile ? `<div class="info-row"><dt>휴대폰</dt><dd>${esc(formatPhone(b.mobile))}</dd></div>` : ""}
