@@ -27,7 +27,7 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 | js/views/*.js | biz(목록·상세·등록) / notices / jobs / my / admin |
 | sw.js | 앱 껍데기 네트워크 우선 + 이미지·글꼴 조각 캐시 우선. Firebase·API 응답은 캐시하지 않음 |
 | church_biz_app.html | v1 주소 → `./` 로 넘기는 리다이렉트 (설치된 v1 PWA 대비, 지우지 말 것) |
-| firestore.rules | 전체 규칙 (Biz-net v2 + v1 전환기간 + 매매주) |
+| firestore.rules | 전체 규칙 (Biz-net v2 + v1 잠금 + 매매주) |
 | server/ | biznet_api.py(Flask), notify.py(텔레그램), daily_signups.py(매일 가입자 명단 + 쇼핑 링크 점검), shop_check.py(링크 점검), systemd·nginx 설정, .env.example |
 | tools/migrate_v1_to_v2.py | v1 → v2 데이터 이전 (기본 미리보기, `--apply` 로 실행) |
 
@@ -104,7 +104,7 @@ v1(단일 HTML+JS, `data/main` 한 문서 저장)에서 v2로의 전환 절차�
 - `firebase emulators:start --only firestore,auth --project church-biz` + `python3 -m http.server 8000`
   → http://127.0.0.1:8000/?emu=1
 - 관리자 만들기(에뮬레이터): Firestore 에뮬레이터 REST 에 `Authorization: Bearer owner` 로 `biz_admins/{uid}` 생성.
-- 규칙 테스트: @firebase/rules-unit-testing 으로 회원/이용 정지/관리자/비회원 케이스 확인(2026-12 기준 120개 통과).
+- 규칙 테스트: @firebase/rules-unit-testing 으로 회원/이용 정지/관리자/비회원 케이스 확인(2026-12 기준 122개 통과).
 - 일일 명단 미리보기: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 python3 server/daily_signups.py --print` (텔레그램 발송 안 함).
 - 시트(`openSheet`)는 history 로 닫힌다. 시트를 닫고 화면을 옮길 땐 `closeSheet().then(() => go(...))` 처럼 닫힘을 기다릴 것.
 

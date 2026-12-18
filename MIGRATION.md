@@ -105,7 +105,7 @@ systemctl list-timers biznet-daily.timer && systemctl start biznet-daily.service
 
 머지 직전에 ②의 `--apply` 를 한 번 더 실행해 그 사이 v1 변경분을 반영한다.
 
-## ⑤ v1 데이터 잠금 (머지 확인 후)
+## ⑤ v1 데이터 잠금 (머지 확인 후) — 2026-12 적용(firestore.rules 에 반영됨)
 `firestore.rules` 의 v1 블록 두 개를 다음처럼 바꾸고 다시 배포한다.
 
 ```

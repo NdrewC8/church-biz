@@ -258,14 +258,13 @@ service cloud.firestore {
       allow read, write: if isBizAdmin();
     }
 
-    // ── Biz-net v1 (구버전, 전환 기간 동안만 유지) ──────────────
-    // 전환(cutover) 완료 후 아래 두 블록을 `allow read, write: if false;` 로 바꿀 것.
-    // MIGRATION.md 의 4단계 참고.
+    // ── Biz-net v1 (구버전) — 전환 완료, 잠금 ─────────────────
+    // 앱에서는 읽고 쓸 수 없다. 서버의 이전 스크립트(관리자 SDK)는 규칙과 상관없이 동작한다.
     match /data/{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
     match /notifications/{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
 
     // ── 매매주: 누구나 읽고, 지정된 관리자만 변경 ─────────────
