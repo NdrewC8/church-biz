@@ -23,7 +23,7 @@ function catTiles() {
 
 const catOf = (b) => CAT_MAP[b.cat] || CAT_MAP["기타"]; // 목록에 없는 업종(예전 지교회 등)은 기타
 const ownerLine = (b) =>
-  b.recommended ? `⭐ ${(b.recommendBy || "운영자").split(/\s*,\s*/).join("·")} 추천`
+  b.recommended ? (/운영$/.test(b.recommendBy || "") ? `⛪ ${b.recommendBy}` : `⭐ ${(b.recommendBy || "운영자").split(/\s*,\s*/).join("·")} 추천`)
   : [churchName(b.ownerChurch), b.ownerName, b.ownerRole].filter(Boolean).join(" ");
 
 function matches(b) {
@@ -241,7 +241,7 @@ export function openBizForm(b = null) {
           ${CATS.map((c) => `<option value="${esc(c.key)}" ${b && catOf(b).key === c.key ? "selected" : ""}>${c.emoji} ${esc(c.key)}</option>`).join("")}
         </select></div>
       ${recOk ? `<div class="field rec-box"><label class="check"><input type="checkbox" id="bRec" ${b?.recommended ? "checked" : ""}> ⭐ 추천 업소로 등록 <span class="opt">관리자</span></label>
-        <div id="recWrap" ${b?.recommended ? "" : "hidden"}><input class="input" id="bRecBy" maxlength="60" value="${esc(b?.recommendBy)}" placeholder="예: 변승우 목사님, 김옥경 목사님">
+        <div id="recWrap" ${b?.recommended ? "" : "hidden"}><input class="input" id="bRecBy" maxlength="60" value="${esc(b?.recommendBy)}" placeholder="예: 변승우 목사님 / 교회가 운영하면: 사랑하는교회 운영">
         <p class="hint">회원이 아닌 사장님의 업소를 추천할 때 써요. 개인 휴대폰은 저장·공개하지 않고 <b>매장 전화</b>만 보여요.
         사장님이 가입하면 관리자 &gt; 사업체에서 소유자를 넘길 수 있어요.</p></div></div>` : ""}
       <div class="field" id="mobileField"><label class="label" for="bMobile">휴대폰<span class="opt">선택</span></label>
