@@ -340,9 +340,12 @@ table.preview th, table.preview td { border: 1px solid var(--line); padding: 4px
 /* AI 챗봇 */
 .chat-fab {
   position: fixed; right: 16px; bottom: calc(var(--tab-h) + var(--safe-b) + 16px); z-index: 40; width: 58px; height: 58px; border-radius: 50%;
-  border: 0; background: var(--btn); color: #fff; box-shadow: 0 6px 20px var(--btn-shadow); cursor: pointer; display: grid; place-items: center;
+  border: 0; background: var(--btn); color: #fff; box-shadow: 0 6px 20px var(--btn-shadow); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 64px; height: 64px;
 }
-.chat-fab svg { width: 26px; height: 26px; }
+.chat-fab svg { width: 24px; height: 24px; }
+.chat-fab-ic { display: grid; place-items: center; line-height: 0; }
+.chat-fab-lb { font-size: .76rem; font-weight: 700; line-height: 1; letter-spacing: 0; }
 .chat-dot { position: absolute; top: 4px; right: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--warn); border: 2px solid var(--card); }
 .chat { display: flex; flex-direction: column; height: min(70vh, 560px); }
 .chat-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 0 10px; }

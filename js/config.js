@@ -30,10 +30,10 @@ export const CATS = [
   { key: '쇼핑/유통',   emoji: '🛍️', color: '#B5677F' },
   { key: '의료/건강',   emoji: '🏥', color: '#5A84A6' },
   { key: '교육',        emoji: '🎓', color: '#7C6FAA' },
+  { key: '비즈니스/전문서비스', emoji: '💼', color: '#596A99' }, // 법률·세무·보험·컨설팅 포함
   { key: '생활/서비스', emoji: '🏠', color: '#5B9381' },
   { key: '자동차/운수', emoji: '🚗', color: '#6A7177' },
   { key: '건설/시설',   emoji: '🏗️', color: '#C29550' },
-  { key: '비즈니스/전문서비스', emoji: '💼', color: '#596A99' }, // 법률·세무·보험·컨설팅 포함
   { key: 'IT/정보통신', emoji: '💻', color: '#4F8F9C' },
   { key: '농수산',      emoji: '🌾', color: '#7A9152' },
   { key: '여가/숙박',   emoji: '🏨', color: '#9469A3' },
