@@ -169,7 +169,28 @@ def main():
 
     W = a.apply
     report = {"members": 0, "members_weak_pw": 0, "members_skipped": [], "biz_linked": 0, "biz_unclaimed": 0,
-              "jobs": 0, "jobs_expired": 0, "notices": 0, "media": 0, "biz_recommended": []}
+              "jobs": 0, "jobs_expired": 0, "notices": 0, "media": 0, "biz_recommended": [],
+              "kept_v2": {"biz": 0, "jobs": 0, "notices": 0}}
+
+    # 다시 실행해도 v2에서 고친 내용을 덮어쓰지 않는다:
+    # 이미 v2에 있는 문서는 건너뛰고, 한 번 옮긴 뒤 v2에서 지운 문서도 되살리지 않는다(옮긴 ID를 파일에 기록)
+    LEDGER = "v1_migrated_ids.json"
+    try:
+        with open(LEDGER, encoding="utf-8") as f:
+            ledger = set(json.load(f))
+    except FileNotFoundError:
+        ledger = set()
+    copied = set()
+
+    def in_v2(col, did):
+        """v2에 이미 있거나(수정됐을 수 있음) 예전에 옮겼다가 v2에서 지운 문서면 True"""
+        key = f"{col}/{did}"
+        if key in ledger:
+            return True
+        if db.collection(col).document(did).get().exists:
+            copied.add(key)
+            return True
+        return False
     recommend = {}
     for r in a.recommend:
         name, _, by = r.partition("=")
@@ -255,6 +276,13 @@ def main():
     for old_id, (b, visible) in biz_all.items():
         new_id = safe_id("v1_", old_id)
         old_to_new[old_id] = new_id
+        if in_v2("biz_businesses", new_id):
+            cur = db.collection("biz_businesses").document(new_id).get()
+            cur_d = cur.to_dict() if cur.exists else None
+            # 예외: 아직 주인 없는 업체를 이번에 추천 업소로 지정하는 경우만 다시 쓴다
+            if not (cur_d and not cur_d.get("ownerUid") and recommend.get((b.get("name") or "").strip())):
+                report["kept_v2"]["biz"] += 1
+                continue
         mobile = digits(b.get("phone") or b.get("ownerPhone"))
         owner_uid = phone_to_uid.get(mobile) if visible or mobile in phone_to_uid else None
         if not owner_uid and visible and digits(b.get("ownerPhone")) in phone_to_uid:
@@ -295,6 +323,7 @@ def main():
             report["biz_linked" if owner_uid else "biz_unclaimed"] += 1
         if W:
             db.collection("biz_businesses").document(new_id).set(doc)
+            copied.add(f"biz_businesses/{new_id}")
 
     found = {x.rsplit(" (", 1)[0] for x in report["biz_recommended"]}
     for name in recommend:
@@ -324,6 +353,9 @@ def main():
         if now_ms - created > JOB_DAYS * 86400000:
             report["jobs_expired"] += 1
             continue
+        if in_v2("biz_jobs", safe_id("v1_", j.get("id"))):
+            report["kept_v2"]["jobs"] += 1
+            continue
         owner = phone_to_uid.get(digits(j.get("authorPhone")))
         doc = {"kind": "hire", "title": (j.get("title") or "")[:80], "type": j.get("type") or "",
                "salary": j.get("salary") or "", "location": j.get("location") or "", "deadline": j.get("deadline") or "",
@@ -333,11 +365,15 @@ def main():
         report["jobs"] += 1
         if W:
             db.collection("biz_jobs").document(safe_id("v1_", j.get("id"))).set(doc)
+            copied.add(f"biz_jobs/{safe_id('v1_', j.get('id'))}")
 
     # ── 공지 ──
     for n in notices_doc.get("list", []):
         images, files = [], []
         nid = safe_id("v1_", n.get("id"))
+        if in_v2("biz_notices", nid):
+            report["kept_v2"]["notices"] += 1
+            continue
         for i, f in enumerate(n.get("files") or []):
             data = f.get("data") or ""
             if (f.get("type") or "").startswith("image/") and data.startswith("data:image"):
@@ -351,6 +387,11 @@ def main():
                 "title": n.get("title") or "", "content": n.get("content") or "", "pinned": bool(n.get("pinned")),
                 "author": n.get("author") or "관리자", "images": images, "files": files, "link": None,
                 "createdAt": ts_iso(n.get("id"))})
+            copied.add(f"biz_notices/{nid}")
+
+    if W:
+        with open(LEDGER, "w", encoding="utf-8") as f:
+            json.dump(sorted(ledger | copied), f, ensure_ascii=False)
 
     print(json.dumps(report, ensure_ascii=False, indent=1))
     if not admin_uid:
